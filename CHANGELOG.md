@@ -1,5 +1,10 @@
 # herdr-core changelog
 
+## [0.1.22-qt.2] - 2026-11-29
+
+### New
+- Test release of Quoterm's core update path (same code as 0.1.22-qt.1).
+
 ## [0.1.22-qt.1] - 2026-11-29
 
 ### New
