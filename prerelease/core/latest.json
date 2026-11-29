@@ -1,0 +1,27 @@
+{
+  "version": "0.1.22-qt.1",
+  "generation": 1,
+  "notes": "**Quoterm's own core.** Installs and updates come from Quoterm's releases (q0tik/quoterm-core), and `hc --version` says `0.1.22-qt.1`. Same terminals, paths and commands as Herdr's 0.1.22, with Herdr's fixes since.",
+  "targets": {
+    "linux-aarch64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.1/herdr-core-linux-aarch64.tar.gz",
+      "sha256": "ddad299a2fd487794bc46d2be81b1c3ef7db49fdaa3bb193391fff2e27ca73f4"
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.1/herdr-core-linux-x86_64.tar.gz",
+      "sha256": "b89f87c9b680bfe2c883eff79d3169ed7da4e68bc013413b89fe8e019c9259ea"
+    },
+    "macos-aarch64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.1/herdr-core-macos-aarch64.tar.gz",
+      "sha256": "8b794260c945df9b783d1a4aa5b8e9404b4c2285c1c66cbfaf21c17a63c41a1e"
+    },
+    "macos-x86_64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.1/herdr-core-macos-x86_64.tar.gz",
+      "sha256": "91367c0f030ee430a43331ec1f43bb4491423d8458968cf9d169b10798ad8d08"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.1/herdr-core-windows-x86_64.zip",
+      "sha256": "b07a72116a0692697b8a40a2715d4bedbfd9223f406c5b4993553f3e4faf025d"
+    }
+  }
+}
