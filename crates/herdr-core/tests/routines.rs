@@ -159,3 +159,84 @@ fn a_due_routine_runs_in_its_own_conversation_and_a_late_one_is_noted_there() {
     // A run is handled: the next pass does not run it again.
     assert_eq!(s.json(&["routines", "--bot", "cto"])["routines"][0]["next_ms"], serde_json::Value::Null);
 }
+
+/// A fake bot agent: reports status, prints each line it gets.
+const AGENT: &str = r#"#!/bin/sh
+r() { printf '\033]7501;%s\033\\' "$1"; }
+stty -echo
+echo "started conv=$HC_CONV"
+r state=idle
+while read -r l; do r state=working; echo "got:$l"; r state=idle; done
+"#;
+
+fn as_(s: &Session, t: &str, args: &[&str]) -> serde_json::Value {
+    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+/// The routine's conversation's terminal once it is live and its run typed in.
+fn led_by(s: &Session, thread: &str, run: &str) -> String {
+    let mut t = String::new();
+    wait_until_for("the routine's conversation wakes and gets its run", std::time::Duration::from_secs(20), || {
+        let b = s.json(&["bots", "show", "cto"]);
+        let c = b["conversations"].as_array().unwrap().iter().find(|c| c["thread"] == thread).cloned();
+        let m = &s.json(&["mail", "ls", "--all", "--id", run])["messages"][0];
+        t = c.and_then(|c| c["terminal"].as_str().map(String::from)).unwrap_or_default();
+        !t.is_empty() && m["state"] == "delivered"
+    });
+    t
+}
+
+#[test]
+fn a_routine_wakes_its_own_conversation_and_the_answer_stays_there() {
+    let mut s = Session::new();
+    s.env.push(("HC_QUIET_MS".into(), "100".into()));
+    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    let agent = executable(&s, AGENT);
+    routine(
+        &s,
+        "cto",
+        "audit",
+        &format!("---\nonce: {}\nnotify: never\n---\nПроведи аудит.\n", iso_ago(std::time::Duration::from_secs(1800))),
+    );
+    std::fs::write(
+        s.root.join("config/herdr-core/bots/cto/bot.md"),
+        format!("---\nname: [CTO] Bot\ncommand: {agent}\n---\nYou are bot cto.\n"),
+    )
+    .unwrap();
+    written_long_ago(&s, "cto", "audit");
+    s.json(&["server", "status"]);
+    let mut audit = serde_json::Value::Null;
+    wait_until("the routine ran", || {
+        audit = s.json(&["routines"])["routines"][0].clone();
+        !audit["last"].is_null()
+    });
+    let (thread, run) =
+        (audit["thread"].as_str().unwrap().to_string(), audit["last"]["message"].as_str().unwrap().to_string());
+    let t = led_by(&s, &thread, &run);
+    let shown = text(&s, &t);
+    assert!(shown.contains(&format!("started conv={thread}")) && shown.contains("Проведи аудит."), "{shown}");
+    let labels = &get(&s, &t)["labels"];
+    assert_eq!((labels["kind"].as_str(), labels["conv"].as_str()), (Some("routine"), Some(thread.as_str())));
+
+    // The agent answers its run: to the owner, from the routine's conversation, in its thread; read (notify: never).
+    let answer = as_(&s, &t, &["mail", "reply", &run, "Аудит готов."]);
+    let answer = &answer["message"];
+    assert_eq!(
+        (answer["from"].as_str(), answer["to"].as_str()),
+        (Some(format!("bot:cto#{thread}").as_str()), Some("owner"))
+    );
+    assert_eq!((answer["thread"].as_str(), answer["state"].as_str()), (Some(thread.as_str()), Some("read")));
+    let audit = &s.json(&["routines"])["routines"][0];
+    assert_eq!(audit["last"]["state"], "answered");
+    let b = s.json(&["bots", "show", "cto"]);
+    assert!(b["conversations"].as_array().unwrap().iter().all(|c| c["kind"] == "routine"), "no direct: {b}");
+
+    // Run now, fresh: a new agent leads the same conversation.
+    let again = s.json(&["routines", "run", "cto/audit"]);
+    assert_eq!(again["thread"], thread.as_str());
+    let fresh = led_by(&s, &thread, again["message"].as_str().unwrap());
+    assert_ne!(fresh, t, "fresh: yes starts a new agent");
+    wait_until("the old agent ended", || !get(&s, &t)["finished_ms"].is_null());
+}
