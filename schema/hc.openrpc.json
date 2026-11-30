@@ -29,12 +29,214 @@
         ],
         "type": "object"
       },
+      "BotView": {
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "description": "`avatar.png` in its folder, if there is one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationView"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "dir": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why bot.md can't be used: the bot is listed but never started.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forgotten": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "live": {
+            "description": "Live conversations besides `direct` (which is outside the limit), and the limit.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_live": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Display name (`name` in bot.md), or the id when bot.md can't be read.",
+            "type": "string"
+          },
+          "owed": {
+            "description": "Messages to its conversations still owed an answer, and those of them forgotten.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "routines": {
+            "description": "Its routines (`hc bots show` only), as `hc routines` gives them.",
+            "items": true,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "dir",
+          "paused",
+          "live",
+          "max_live",
+          "owed",
+          "forgotten",
+          "conversations"
+        ],
+        "type": "object"
+      },
+      "BotsResult": {
+        "properties": {
+          "bots": {
+            "items": {
+              "$ref": "#/components/schemas/BotView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bots"
+        ],
+        "type": "object"
+      },
       "Children": {
         "enum": [
           "any",
           "all"
         ],
         "type": "string"
+      },
+      "ConversationView": {
+        "properties": {
+          "address": {
+            "description": "`bot:cto#th12`: where its mail goes.",
+            "type": "string"
+          },
+          "at_ms": {
+            "description": "Its last activity: the newest message, else when it began.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from": {
+            "description": "Who asked (`ask` only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "direct, task, routine or ask.",
+            "type": "string"
+          },
+          "owed": {
+            "description": "Messages to it still owed an answer.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "routine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "live, asleep, waking, busy (waits for room among the bot's live conversations) or paused.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Its terminal's status word while live.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terminal": {
+            "description": "The live terminal leading it, or null.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thread": {
+            "type": "string"
+          },
+          "turns": {
+            "description": "Turns its terminals took that the core still remembers.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unread": {
+            "description": "Its messages to the owner the owner has not read.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread",
+          "kind",
+          "address",
+          "state",
+          "turns",
+          "unread",
+          "owed",
+          "at_ms"
+        ],
+        "type": "object"
       },
       "CoreInfo": {
         "properties": {
@@ -50,6 +252,62 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "Digest": {
+        "description": "`hc mail digest`: what has waited for the owner more than a day.",
+        "properties": {
+          "bots": {
+            "items": {
+              "$ref": "#/components/schemas/DigestBot"
+            },
+            "type": "array"
+          },
+          "since_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "since_ms",
+          "bots"
+        ],
+        "type": "object"
+      },
+      "DigestBot": {
+        "properties": {
+          "bot": {
+            "type": "string"
+          },
+          "forgotten": {
+            "description": "Messages to it it forgot to answer.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "needs_you": {
+            "description": "Items waiting for the owner (empty until items are merged).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "to_owner_unread": {
+            "description": "Its messages to the owner the owner has not read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bot",
+          "to_owner_unread",
+          "forgotten",
+          "needs_you"
         ],
         "type": "object"
       },
@@ -755,12 +1013,25 @@
             "minimum": 0,
             "type": "integer"
           },
+          "attention": {
+            "description": "An answer marked for the owner's attention (`mail reply --attention`).",
+            "type": "boolean"
+          },
           "created_ms": {
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
           },
           "delivered_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "forgotten_ms": {
+            "description": "When it counted as forgotten: still unanswered 10 minutes or a turn after it was owed.",
             "format": "uint64",
             "minimum": 0,
             "type": [
@@ -794,6 +1065,42 @@
             ],
             "description": "The program it was last typed into."
           },
+          "item": {
+            "description": "The item it is about (items' own mail only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notify": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Notify"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the owner hears its answer (a routine's launch): attention, always or never."
+          },
+          "nudged_ms": {
+            "description": "When it was typed again with `owed=\"1\"` (by the core or `mail nudge`).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "owed_ms": {
+            "description": "When a turn ended without an answer to it.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "passed_on": {
             "description": "The messages its recipient passed it on in (`send --in`), each time: read,\nits answer still owed until it is answered (or acked).",
             "items": {
@@ -824,6 +1131,15 @@
             "description": "A terminal address or `owner`.",
             "type": "string"
           },
+          "typing_ms": {
+            "description": "When it was last put to typing (`delivering`), before its text and Enter.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "why": {
             "description": "Why it is still waiting, or why it bounced.",
             "type": [
@@ -843,6 +1159,26 @@
           "created_ms"
         ],
         "type": "object"
+      },
+      "Notify": {
+        "description": "How the owner hears an answer to a routine's launch (its `notify`).",
+        "oneOf": [
+          {
+            "const": "attention",
+            "description": "Unread only when it asks for attention (`mail reply --attention`).",
+            "type": "string"
+          },
+          {
+            "const": "always",
+            "description": "Always unread.",
+            "type": "string"
+          },
+          {
+            "const": "never",
+            "description": "Always read.",
+            "type": "string"
+          }
+        ]
       },
       "Program": {
         "description": "The agent a message was typed into: the terminal's program (its root) and\nthe foreground process that reported status. Either changing means it may\nnever have read it: the root restarted, or an agent under a shell ended and\nanother began (`while :; do claude; done` too, where the shell never comes\nback in front, and where, without job control, it never leaves the group).",
@@ -963,6 +1299,153 @@
         },
         "required": [
           "removed"
+        ],
+        "type": "object"
+      },
+      "Routine": {
+        "properties": {
+          "bot": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why its file can't be read, if so.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "every": {
+            "description": "hourly, daily HH:MM, weekdays HH:MM, weekly mon..sun HH:MM or 5 cron fields.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fresh": {
+            "type": "boolean"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutineLast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missed": {
+            "description": "once or skip.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "notify": {
+            "description": "attention, always or never.",
+            "type": "string"
+          },
+          "once_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "thread": {
+            "description": "Its conversation, once it ran.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot",
+          "name",
+          "enabled",
+          "missed",
+          "fresh",
+          "notify"
+        ],
+        "type": "object"
+      },
+      "RoutineLast": {
+        "properties": {
+          "at_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "owed": {
+            "type": "boolean"
+          },
+          "skipped": {
+            "description": "null, missed, check or paused.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "at_ms",
+          "state",
+          "owed"
+        ],
+        "type": "object"
+      },
+      "RoutineList": {
+        "properties": {
+          "routines": {
+            "items": {
+              "$ref": "#/components/schemas/Routine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "routines"
+        ],
+        "type": "object"
+      },
+      "RoutineRun": {
+        "properties": {
+          "message": {
+            "description": "The launch message.",
+            "type": "string"
+          },
+          "routine": {
+            "description": "`cto/weekly-audit`.",
+            "type": "string"
+          },
+          "thread": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "routine",
+          "message",
+          "thread"
         ],
         "type": "object"
       },
@@ -1721,6 +2204,14 @@
       },
       "Thread": {
         "properties": {
+          "bot": {
+            "default": null,
+            "description": "The bot whose conversation it is (`cto`); none for other threads.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_ms": {
             "format": "uint64",
             "minimum": 0,
@@ -1730,6 +2221,22 @@
             "description": "`th7`.",
             "type": "string"
           },
+          "item": {
+            "default": null,
+            "description": "The item a task conversation is about (`i13`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "default": null,
+            "description": "direct, task, routine or ask (a bot's conversation only).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "labels": {
             "additionalProperties": {
               "type": "string"
@@ -1737,6 +2244,30 @@
             "default": {},
             "description": "Free-form `key=value`, never interpreted (`card=12`).",
             "type": "object"
+          },
+          "routine": {
+            "default": null,
+            "description": "The routine a routine conversation runs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terminal": {
+            "default": null,
+            "description": "The terminal leading the conversation now (`t21`), if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terminals": {
+            "default": [],
+            "description": "Every terminal that ever led it, the current one too.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -2542,7 +3073,7 @@
       }
     },
     {
-      "description": "Set or remove labels (free-form `key=value`, never interpreted).",
+      "description": "Set or remove labels (free-form `key=value`, never interpreted; bot, conv, kind, item, routine, from and archived are the core's).",
       "errors": [
         {
           "code": -32000,
@@ -2571,6 +3102,13 @@
             "kind": "unavailable"
           },
           "message": "unavailable"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "reserved_label"
+          },
+          "message": "reserved_label"
         }
       ],
       "name": "terminal.label",
@@ -4310,7 +4848,7 @@
       }
     },
     {
-      "description": "Send a message to an agent (a live terminal here) or `owner`, in a new thread or `in` one. Kept on disk before this returns; typed into the agent once it reports status, is not blocked and no shell is in front; again into the next agent if it restarts, or another starts in its terminal, before reading. The caller is its terminal's agent; outside every terminal, the owner. A message to a terminal that goes away bounces, and its sender is told.",
+      "description": "Send a message to an agent (a live terminal here), a bot's conversation (`bot:cto#th12`; the owner may write `bot:cto` for its direct one) or `owner`, in a new thread or `in` one; without `in`, a conversation's own thread. Mail to a terminal that leads or led a bot's conversation goes to that conversation. Kept on disk before this returns; typed into the agent once it reports status, is not blocked and no shell is in front; again into the next agent if it restarts, or another starts in its terminal, before reading. The caller is its terminal's agent (its conversation's address in a bot's terminal); outside every terminal, the owner. A message to a terminal that goes away bounces, and its sender is told. Refused, with nothing kept: an agent to `bot:<id>` without `in` or `new` (no_conversation), anyone but the owner into or out of a direct conversation (direct_owner_only), a task, routine or ask conversation to the owner with `new` (own_conversation).",
       "errors": [
         {
           "code": -32602,
@@ -4355,6 +4893,27 @@
           "message": "not_an_agent"
         },
         {
+          "code": -32000,
+          "data": {
+            "kind": "no_conversation"
+          },
+          "message": "no_conversation"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "direct_owner_only"
+          },
+          "message": "direct_owner_only"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "own_conversation"
+          },
+          "message": "own_conversation"
+        },
+        {
           "code": -32603,
           "data": {
             "kind": "internal"
@@ -4378,11 +4937,11 @@
           }
         },
         {
-          "description": "Join a conversation: a message (`m42`) or thread (`th7`); without it a new thread starts.\nA message of yours passed on this way counts as read (its answer is still owed).",
+          "description": "Join a conversation: a message (`m42`) or thread (`th7`); without it, the conversation's\nown thread (yours or the recipient's, in a bot's), else a new one.\nA message of yours passed on this way counts as read (its answer is still owed).",
           "name": "in",
           "required": false,
           "schema": {
-            "description": "Join a conversation: a message (`m42`) or thread (`th7`); without it a new thread starts.\nA message of yours passed on this way counts as read (its answer is still owed).",
+            "description": "Join a conversation: a message (`m42`) or thread (`th7`); without it, the conversation's\nown thread (yours or the recipient's, in a bot's), else a new one.\nA message of yours passed on this way counts as read (its answer is still owed).",
             "type": [
               "string",
               "null"
@@ -4403,12 +4962,12 @@
           }
         },
         {
-          "description": "A new conversation although the owner waits for your answer.",
+          "description": "A new conversation: although the owner waits for your answer, or a new ask to a bot (`bot:cto`).",
           "name": "new",
           "required": false,
           "schema": {
             "default": false,
-            "description": "A new conversation although the owner waits for your answer.",
+            "description": "A new conversation: although the owner waits for your answer, or a new ask to a bot (`bot:cto`).",
             "type": "boolean"
           }
         },
@@ -4422,11 +4981,11 @@
           }
         },
         {
-          "description": "Who gets it: an agent's terminal (`t7` or a name) or `owner`.",
+          "description": "Who gets it: an agent's terminal (`t7` or a name), a bot's conversation (`bot:cto#th12`;\nthe owner may write `bot:cto` for its direct one) or `owner`.",
           "name": "to",
           "required": true,
           "schema": {
-            "description": "Who gets it: an agent's terminal (`t7` or a name) or `owner`.",
+            "description": "Who gets it: an agent's terminal (`t7` or a name), a bot's conversation (`bot:cto#th12`;\nthe owner may write `bot:cto` for its direct one) or `owner`.",
             "type": "string"
           }
         }
@@ -4439,7 +4998,7 @@
       }
     },
     {
-      "description": "Answer a message (or the one waiting for your answer): to its sender, in its thread. A second answer returns the first (duplicate) unless `again`.",
+      "description": "Answer a message (or the one waiting for your answer): to its sender, in its thread. A second answer returns the first (duplicate) unless `again`. In a routine's conversation the answer reaches the owner read unless `attention`.",
       "errors": [
         {
           "code": -32602,
@@ -4477,6 +5036,13 @@
           "message": "not_an_agent"
         },
         {
+          "code": -32000,
+          "data": {
+            "kind": "direct_owner_only"
+          },
+          "message": "direct_owner_only"
+        },
+        {
           "code": -32603,
           "data": {
             "kind": "internal"
@@ -4494,6 +5060,15 @@
           "schema": {
             "default": false,
             "description": "Answer again although you already answered it.",
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "The owner should see this one (a routine's answer otherwise reaches them read).",
+          "name": "attention",
+          "required": false,
+          "schema": {
+            "description": "The owner should see this one (a routine's answer otherwise reaches them read).",
             "type": "boolean"
           }
         },
@@ -4538,7 +5113,7 @@
       }
     },
     {
-      "description": "Mark messages sent to you read when they need no answer.",
+      "description": "Mark messages sent to you read when they need no answer; the owner may do it `for` a mailbox (`bot:cto#th12`).",
       "errors": [
         {
           "code": -32000,
@@ -4562,6 +5137,13 @@
           "message": "not_an_agent"
         },
         {
+          "code": -32000,
+          "data": {
+            "kind": "owner_only"
+          },
+          "message": "owner_only"
+        },
+        {
           "code": -32603,
           "data": {
             "kind": "internal"
@@ -4576,6 +5158,18 @@
           "name": "caller",
           "required": false,
           "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "The owner only: ack for this mailbox (`bot:cto#th12`), when its answer is not needed.",
+          "name": "for",
+          "required": false,
+          "schema": {
+            "description": "The owner only: ack for this mailbox (`bot:cto#th12`), when its answer is not needed.",
             "type": [
               "string",
               "null"
@@ -4603,7 +5197,7 @@
       }
     },
     {
-      "description": "Messages with their state (queued, delivering, delivered, read, answered, bounced), oldest first, and their threads: the caller's by default, or a mailbox, thread, message, label or all.",
+      "description": "Messages with their state (queued, delivering, delivered, read, answered, bounced), oldest first, and their threads: the caller's by default, or a mailbox, thread, conversation (`bot:cto#th12`: its thread, and mail to or from it), message, label or all.",
       "errors": [
         {
           "code": -32602,
@@ -4651,6 +5245,18 @@
           "name": "caller",
           "required": false,
           "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "A bot's conversation (`bot:cto#th12`): its thread, and mail to or from it elsewhere.",
+          "name": "conversation",
+          "required": false,
+          "schema": {
+            "description": "A bot's conversation (`bot:cto#th12`): its thread, and mail to or from it elsewhere.",
             "type": [
               "string",
               "null"
@@ -4727,7 +5333,7 @@
       }
     },
     {
-      "description": "Set or remove a thread's labels (free-form `key=value`, such as `card=12`, never interpreted).",
+      "description": "Set or remove a thread's labels (free-form `key=value`, such as `card=12`, never interpreted; bot, conv, kind, item, routine, from and archived are the core's).",
       "errors": [
         {
           "code": -32000,
@@ -4735,6 +5341,13 @@
             "kind": "not_found"
           },
           "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "reserved_label"
+          },
+          "message": "reserved_label"
         },
         {
           "code": -32603,
@@ -4773,6 +5386,318 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/Thread"
+        }
+      }
+    },
+    {
+      "description": "The owner asks again: an unanswered message is typed into its recipient once more, marked owed.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "owner_only"
+          },
+          "message": "owner_only"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "mail.nudge",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "The message to type again (`m42`).",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "description": "The message to type again (`m42`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Message"
+        }
+      }
+    },
+    {
+      "description": "What has waited for the owner more than a day, by bot: their unread mail to the owner, messages they forgot to answer, items that need the owner.",
+      "errors": [],
+      "name": "mail.digest",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Digest"
+        }
+      }
+    },
+    {
+      "description": "Bots (folders under bots/ beside templates) with their conversations, live counts and owed answers.",
+      "errors": [],
+      "name": "bots.list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/BotsResult"
+        }
+      }
+    },
+    {
+      "description": "One bot, with its routines.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        }
+      ],
+      "name": "bots.show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The bot's id (its folder under bots/).",
+          "name": "bot",
+          "required": true,
+          "schema": {
+            "description": "The bot's id (its folder under bots/).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/BotView"
+        }
+      }
+    },
+    {
+      "description": "Wake a bot's conversation: its terminal starts (continuing where it can) unless it is live.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "spawn_failed"
+          },
+          "message": "spawn_failed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "unavailable"
+          },
+          "message": "unavailable"
+        }
+      ],
+      "name": "bots.wake",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The bot's id.",
+          "name": "bot",
+          "required": true,
+          "schema": {
+            "description": "The bot's id.",
+            "type": "string"
+          }
+        },
+        {
+          "description": "The conversation's thread (`th12`).",
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "description": "The conversation's thread (`th12`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConversationView"
+        }
+      }
+    },
+    {
+      "description": "Restart a bot's conversation with a fresh agent; a direct one starts a new thread and the old one is archived.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "spawn_failed"
+          },
+          "message": "spawn_failed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "unavailable"
+          },
+          "message": "unavailable"
+        }
+      ],
+      "name": "bots.restart",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The bot's id.",
+          "name": "bot",
+          "required": true,
+          "schema": {
+            "description": "The bot's id.",
+            "type": "string"
+          }
+        },
+        {
+          "description": "The conversation's thread (`th12`).",
+          "name": "thread",
+          "required": true,
+          "schema": {
+            "description": "The conversation's thread (`th12`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConversationView"
+        }
+      }
+    },
+    {
+      "description": "Bots' routines with their schedule, next run and last run.",
+      "errors": [],
+      "name": "routines.list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "One bot's routines (`cto`).",
+          "name": "bot",
+          "required": false,
+          "schema": {
+            "description": "One bot's routines (`cto`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RoutineList"
+        }
+      }
+    },
+    {
+      "description": "Run a routine now (`cto/weekly-audit`): its launch message into the routine's conversation.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "routines.run",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "`bot/name` (`cto/weekly-audit`).",
+          "name": "routine",
+          "required": true,
+          "schema": {
+            "description": "`bot/name` (`cto/weekly-audit`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RoutineRun"
         }
       }
     },

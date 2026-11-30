@@ -11,7 +11,7 @@ use std::path::Path;
 #[serde(rename_all = "lowercase")]
 enum Record {
     Message(Box<Message>),
-    Thread(Thread),
+    Thread(Box<Thread>),
 }
 
 pub struct Journal {
@@ -34,7 +34,7 @@ impl Journal {
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
             match serde_json::from_str(line) {
                 Ok(Record::Message(m)) => change.messages.push(*m),
-                Ok(Record::Thread(t)) => change.threads.push(t),
+                Ok(Record::Thread(t)) => change.threads.push(*t),
                 Err(_) => skipped += 1,
             }
         }
@@ -52,7 +52,7 @@ impl Journal {
         if self.torn {
             out.push(b'\n');
         }
-        let records = change.threads.iter().cloned().map(Record::Thread);
+        let records = change.threads.iter().map(|t| Record::Thread(Box::new(t.clone())));
         for record in records.chain(change.messages.iter().map(|m| Record::Message(Box::new(m.clone())))) {
             serde_json::to_writer(&mut out, &record).map_err(io::Error::other)?;
             out.push(b'\n');

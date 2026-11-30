@@ -85,7 +85,7 @@ pub(crate) enum Target<'a> {
     Doc {
         name: &'a str,
     },
-    /// Mail concerns the subscribers that select nothing (they hear everything).
+    /// Mail, bots and routines concern the subscribers that select nothing (they hear everything).
     Mail,
 }
 
@@ -189,6 +189,16 @@ impl Core {
     /// A message changed state (mail.rs).
     pub fn mail_event(&self, st: &mut State, data: Value) {
         self.deliver_event(st, json!({"type": "mail", "data": data}), Target::Mail);
+    }
+
+    /// Bots changed: which there are, or a conversation's state (bots.rs).
+    pub fn bots_event(&self, st: &mut State, data: Value) {
+        self.deliver_event(st, json!({"type": "bots", "data": data}), Target::Mail);
+    }
+
+    /// A routine ran or was skipped (routines.rs).
+    pub fn routine_event(&self, st: &mut State, data: Value) {
+        self.deliver_event(st, json!({"type": "routine", "data": data}), Target::Mail);
     }
 
     fn deliver_event(&self, st: &mut State, mut params: Value, target: Target<'_>) {

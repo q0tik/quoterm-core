@@ -182,6 +182,13 @@ impl Resume {
             .map(|(_, record)| record)
     }
 
+    /// The command its program last asked to be resumed with, and where: for a
+    /// bot conversation that sleeps and wakes in a new terminal.
+    pub(crate) fn command(&self) -> Option<(Vec<String>, Option<String>)> {
+        let record = self.choice()?;
+        Some((record.argv.clone(), record.reported_cwd.clone().or_else(|| record.owner_cwd.clone())))
+    }
+
     pub(crate) fn prepare(
         &self,
         state: &std::path::Path,

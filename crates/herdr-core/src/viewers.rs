@@ -273,7 +273,9 @@ impl Core {
         }
         if change.turn_ended {
             let state = status.map(|s| s.state);
-            self.emit(st, "turn", id, serde_json::json!({"turn": turn, "state": state}));
+            let data = serde_json::json!({"turn": turn, "state": state, "ended_on": change.ended_on,
+                "started_ms": change.turn_started_ms, "ended_ms": status_ms});
+            self.emit(st, "turn", id, data);
         }
         if (change.turn_ended || change.stuck || first_task_finished) && st.reg.terminals[&id].is_live() {
             self.news(st, id);

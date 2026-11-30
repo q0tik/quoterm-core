@@ -9,9 +9,10 @@ from. Mail stays on this machine.
 
 Who you are: inside a terminal, that terminal's agent (`t7`), and only while
 an agent reports status there: a plain shell in a terminal has no mailbox and
-is refused (`not_an_agent`). Outside every terminal (a person's own shell, a
-script, the app) you are `owner`, the person. `hc mail ls --mailbox owner`
-reads the owner's mailbox from anywhere.
+is refused (`not_an_agent`). In a terminal leading a bot's conversation, you
+are that conversation (`bot:cto#th12`, below). Outside every terminal (a
+person's own shell, a script, the app) you are `owner`, the person.
+`hc mail ls --mailbox owner` reads the owner's mailbox from anywhere.
 
 ## When mail arrives
 
@@ -34,11 +35,16 @@ It comes as your input, tagged:
   waiting for your answer (`unanswered`, `reply` without an id). The help
   that comes back is for m42, not a question to you.
 - `again="2"`: the same message once more, because your program restarted
-  (or the agent in your terminal ended and you began, even inside a loop like
-  `while :; do claude; done`, with or without job control) before it was read.
-  If you already handled `m42`, don't do it twice: answer or ack it. A second `hc mail reply m42` returns your first answer
+  (or another agent began in your terminal, even in `while :; do claude; done`)
+  before it was read. If you already handled `m42`, don't do it twice: answer
+  or ack it. A second `hc mail reply m42` returns your first answer
   (`duplicate: true`) and sends nothing; `--again` sends another.
-- `from="mail"`: a notice from the core (a message of yours bounced). Ack it.
+- `owed="1"`: your turn ended without an answer or ack, so it comes once more.
+  If you did the work, only answer or ack it. Unanswered at your next turn's
+  end, or 10 minutes on, it is forgotten: the owner sees it, an agent that sent
+  it is told. `blocked` owes nothing yet; `idle` and `error` owe without retyping.
+- `from="mail"`: a notice from the core (a message of yours bounced, or went
+  unanswered). Ack it.
 - `re="m40"`: this message answers your `m40`.
 
 Long answers: `hc mail reply m42 < answer.txt` (an id alone reads the answer
@@ -58,48 +64,38 @@ hc mail ls --label card=12 --all                  # the conversation a card poin
 hc mail label th7 card=12                         # mark a conversation (card= removes)
 ```
 
-When you pass a question on to another agent, use `--in <the message you
-got>` (the `forward` the message names): its answer comes back to you in that
-same conversation, and you answer the original with `hc mail reply <it>`.
-
 States: `queued` (kept, not typed yet; `why` says what it waits for),
 `delivering`, `delivered` (typed into the recipient; the owner's arrive at
-once), `read` (acked, or passed on with `send --in` by its recipient), `answered`, `bounced` (the recipient's terminal
-finished or was removed: it went nowhere else, and the sender gets a notice). Mail is
-typed only into the agent that reports status, while that very process is
-in front (not its shell, not a wrapper's `sleep` between two runs) and it is
-not blocked, after a person's unsent draft, like `hc send`; a shell
-never gets it. `reply` without an id, and the guard on `send owner`, count
-only mail already typed into you (or passed on) and neither answered nor acked. Mail survives
-core restarts and crashes; `attempts` counts how often it was typed. A planned
-restart (`hc server restart`) first finishes the message it is typing, its
-Enter too: only a crash can leave one half typed, to be typed `again`.
+once), `read` (acked, or passed on with `send --in`), `answered`, `bounced`
+(its recipient finished or was removed: it went nowhere else, and the sender
+gets a notice). Mail is typed only into the agent that reports status, while
+that very process is in front (not its shell, not a wrapper's `sleep`) and not
+blocked, after a person's unsent draft, like `hc send`. `reply` without an id,
+and the guard on `send owner`, count only mail typed into you (or passed on)
+and neither answered nor acked. Mail survives core restarts and crashes;
+`attempts` counts how often it was typed. A planned restart finishes the
+message it is typing first: only a crash can leave one half typed.
+
+## Bots' conversations
+
+A bot's conversation is a mailbox, `bot:cto#th12`; mail without `--in` stays
+in yours. Its rules and refusals (`no_conversation`, `direct_owner_only`,
+`own_conversation`): `hc mail --help`. Bots themselves: `hc --skill bots`.
 
 ## Known limits
 
-- Who reads the terminal tells one agent from the next: the foreground
-  process group, and in it the oldest process other than its leader whose
-  input is the terminal (an agent under a wrapper without job control), else
-  its leader. A program the agent itself runs on the terminal (an editor it
-  opens) counts as the agent while it runs: mail waits for it to close, and
-  mail typed before it is typed `again` if the agent reported status while it
-  was open.
-- Who reported status last (the process, with when it started, so a pid
-  used again is not taken for it) is saved as soon as it changes and kept
-  across core restarts and crashes. If that agent is gone when a core starts,
-  mail waits for the next report rather than guess: whoever reads the
-  terminal then may be a wrapper's `sleep`. A crash in the instant between a
-  new agent's first report and that save leaves mail waiting for the agent's
-  next report.
-- An agent that last reported to a core older than this one is unknown: the
-  first core of this version takes whoever reads the terminal when it first
-  looks. If its agent had just died with a stale status and a wrapper's
-  `sleep` reads the terminal then, mail can be typed into that `sleep`
-  (`delivered`, never read). Its next report sets it right.
-- Windows has no process groups to look into: an agent that ends and another
-  that starts under the same shell look like one, so mail is not typed again.
-- An agent that decides at its start that the terminal takes no status
-  reports never reports, so it has no mailbox (`not_an_agent`): start it
-  again. Claude Code (2.1.332) asks with `OSC 7501 ; ?` and settles on "no"
-  if its own event loop has not read the answer within 2 s, as in a start
-  stalled that long. The core answers as it reads the question.
+- One agent is told from the next by who reads the terminal: its foreground
+  group's leader, or the oldest process other than it reading the terminal (an
+  agent under a wrapper without job control). A program the agent runs on the
+  terminal (an editor) counts as the agent while it runs: mail waits for it.
+- Who reported status last (with its start time: a reused pid is another) is
+  saved at once. If it is gone when a core starts, mail waits for the next
+  report. One that last reported to an older core is whoever reads the terminal
+  when this core looks: a wrapper's `sleep` then can get mail, never read.
+- Windows has no process groups: two agents in turn under one shell look like
+  one. An agent that decided at its start the terminal takes no status reports
+  (Claude Code 2.1.332 does if it can't read the answer in 2 s) has no mailbox.
+- A turn that ends while the core is down owes nothing (the next one does).
+  Owed mail counts from its last typing. Mail retyped as owed whose agent then
+  dies goes to the next one marked owed, not `again`, and can be forgotten 10
+  minutes after it was owed while that agent still works on it.

@@ -12,6 +12,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+pub use conv::{BOT, REFUSALS, RESERVED, Route, Routed, parse as parse_conversation, reserved};
+pub use live::Notify;
+
+mod conv;
 pub mod live;
 mod store;
 #[cfg(test)]
@@ -25,6 +29,9 @@ pub const CLI: &str = "hc";
 pub const OWNER: &str = "owner";
 /// Notices from the core itself (a bounce): they take no answer.
 pub const NOTICE: &str = "mail";
+/// The first line of a message typed again because a turn ended without answering it.
+pub const OWED_LINE: &str =
+    "You ended your turn without answering this. If you already did the work, only reply or ack it; don't do it again.";
 /// Longer text goes in a file; send its path.
 pub const MAX_TEXT: usize = 16 * 1024;
 
@@ -140,9 +147,30 @@ pub struct Message {
     /// its answer still owed until it is answered (or acked).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passed_on: Vec<String>,
+    /// When it was last put to typing (`delivering`), before its text and Enter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typing_ms: Option<u64>,
+    /// When a turn ended without an answer to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owed_ms: Option<u64>,
+    /// When it was typed again with `owed="1"` (by the core or `mail nudge`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nudged_ms: Option<u64>,
+    /// When it counted as forgotten: still unanswered 10 minutes or a turn after it was owed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgotten_ms: Option<u64>,
+    /// An answer marked for the owner's attention (`mail reply --attention`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attention: bool,
+    /// The item it is about (items' own mail only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// How the owner hears its answer (a routine's launch): attention, always or never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<Notify>,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq, Default)]
 pub struct Thread {
     /// `th7`.
     pub id: String,
@@ -150,6 +178,28 @@ pub struct Thread {
     #[serde(default)]
     pub labels: BTreeMap<String, String>,
     pub created_ms: u64,
+    /// The bot whose conversation it is (`cto`); none for other threads.
+    #[serde(default)]
+    pub bot: Option<String>,
+    /// direct, task, routine or ask (a bot's conversation only).
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// The terminal leading the conversation now (`t21`), if any.
+    #[serde(default)]
+    pub terminal: Option<String>,
+    /// Every terminal that ever led it, the current one too.
+    #[serde(default)]
+    pub terminals: Vec<String>,
+    /// The item a task conversation is about (`i13`).
+    #[serde(default)]
+    pub item: Option<String>,
+    /// The routine a routine conversation runs.
+    #[serde(default)]
+    pub routine: Option<String>,
+    /// How its agent continues (OSC 7577), kept while it sleeps; never listed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub resume: Option<String>,
 }
 
 /// Records to write, then apply: nothing changes unless the journal took it.
@@ -240,6 +290,20 @@ pub struct Plan {
     pub change: Change,
     /// (terminal, message as marked delivering, the program it goes into).
     pub to_type: Vec<(u32, Message, Program)>,
+    /// Bots' conversations with mail waiting and no live terminal: to wake.
+    pub wake: Vec<String>,
+}
+
+/// What delivery needs to know of bots, read from the core's state.
+pub struct Bots<'a> {
+    pub known: &'a dyn Fn(&str) -> bool,
+    /// Why mail to a conversation waits (`waking`, `bot_busy`, `paused`), if the runtime said.
+    pub why: &'a dyn Fn(&str) -> Option<&'static str>,
+}
+
+impl Bots<'_> {
+    /// No bots at all.
+    pub const NONE: Bots<'static> = Bots { known: &|_| false, why: &|_| None };
 }
 
 pub struct Send<'a> {
@@ -258,6 +322,8 @@ pub struct Filter {
     pub id: Option<String>,
     pub mailbox: Option<String>,
     pub thread: Option<String>,
+    /// A bot's conversation (`bot:cto#th12`): its thread, and mail to or from it.
+    pub conversation: Option<String>,
     pub labels: BTreeMap<String, String>,
     pub states: Vec<String>,
 }
@@ -337,6 +403,13 @@ impl Book {
             why: None,
             into: None,
             passed_on: Vec::new(),
+            typing_ms: None,
+            owed_ms: None,
+            nudged_ms: None,
+            forgotten_ms: None,
+            attention: false,
+            item: None,
+            notify: None,
         }
     }
 
@@ -357,6 +430,11 @@ impl Book {
     }
 
     pub fn send(&self, s: Send, now: u64) -> Result<(Message, Change), RpcError> {
+        self.send_in(s, None, now)
+    }
+
+    /// Sends, starting `open` (a bot's new conversation) when it joins no thread.
+    pub fn send_in(&self, s: Send, open: Option<Thread>, now: u64) -> Result<(Message, Change), RpcError> {
         if s.from == s.to {
             return Err(RpcError::invalid_params("mail to yourself goes nowhere"));
         }
@@ -380,12 +458,10 @@ impl Book {
             }
         }
         let mut change = Change::default();
-        let mut thread = match joined {
-            Some(t) => t,
-            None => {
-                let n = self.threads.keys().next_back().copied().unwrap_or(0).max(self.used.1) + 1;
-                Thread { id: format!("th{n}"), labels: BTreeMap::new(), created_ms: now }
-            }
+        let mut thread = match (joined, open) {
+            (Some(t), _) => t,
+            (None, Some(t)) => t,
+            (None, None) => self.new_thread(&change, now),
         };
         let fresh = self.thread(&thread.id).is_none();
         if fresh || !s.labels.is_empty() {
@@ -423,6 +499,7 @@ impl Book {
         id: Option<&str>,
         text: &str,
         again: bool,
+        attention: bool,
         now: u64,
     ) -> Result<(Message, bool, Change), RpcError> {
         let text = &clean(text)?;
@@ -454,6 +531,9 @@ impl Book {
                 "answer the messages sent to you",
             ));
         }
+        let thread = self.thread(&asked.thread);
+        let back = Route { from: caller, to: &asked.from, to_live: true, within: None, new: false };
+        self.guard(&back, caller, &asked.from, thread)?;
         if asked.from == NOTICE {
             return Err(RpcError::invalid_params(format!(
                 "{} is a notice from the core: nothing to answer ({CLI} mail ack {})",
@@ -466,6 +546,20 @@ impl Book {
         let mut change = Change::default();
         let mut answer = self.new_message(&change, caller, &asked.from, &asked.thread, text, now);
         answer.in_reply_to = Some(asked.id.clone());
+        answer.attention = attention;
+        // A routine's result reaches the owner read unless it asks for attention (or its
+        // `notify` says): no notice, no badge.
+        let routine = self.thread(&asked.thread).is_some_and(|t| t.kind.as_deref() == Some("routine"));
+        let notify = asked.notify.or(routine.then_some(Notify::Attention));
+        let read = match notify {
+            Some(Notify::Never) => true,
+            Some(Notify::Attention) => !attention,
+            Some(Notify::Always) | None => false,
+        };
+        if answer.to == OWNER && read {
+            answer.state = Stage::Read;
+            answer.read_ms = Some(now);
+        }
         let mut asked = asked.clone();
         asked.state = Stage::Answered;
         asked.read_ms.get_or_insert(now);
@@ -516,6 +610,11 @@ impl Book {
             .filter(|m| f.id.as_ref().is_none_or(|id| &m.id == id))
             .filter(|m| f.mailbox.as_ref().is_none_or(|b| &m.to == b || &m.from == b))
             .filter(|m| f.thread.as_ref().is_none_or(|t| &m.thread == t))
+            .filter(|m| {
+                f.conversation.as_deref().is_none_or(|c| {
+                    m.to == c || m.from == c || conv::parse(c).and_then(|(_, t)| t) == Some(m.thread.as_str())
+                })
+            })
             .filter(|m| f.states.is_empty() || f.states.iter().any(|s| s == m.state.name()))
             .filter(|m| {
                 let labels = self.thread(&m.thread).map(|t| &t.labels);
@@ -524,23 +623,59 @@ impl Book {
             .cloned()
             .collect();
         let ids: HashSet<&str> = messages.iter().map(|m| m.thread.as_str()).collect();
-        let threads = self.threads.values().filter(|t| ids.contains(t.id.as_str())).cloned().collect();
+        let threads = self
+            .threads
+            .values()
+            .filter(|t| ids.contains(t.id.as_str()))
+            .map(|t| Thread { resume: None, ..t.clone() })
+            .collect();
         (messages, threads)
     }
 
     /// One delivery round: bounce mail for terminals that are gone, take back
     /// mail typed into a program that has since restarted, and pick the next
     /// message for each terminal ready for one and not being typed into.
-    pub fn plan(&self, terminals: &[Seen], typing: &HashSet<u32>, now: u64) -> Plan {
+    pub fn plan(&self, terminals: &[Seen], typing: &HashSet<u32>, bots: &Bots, now: u64) -> Plan {
         let by_address: BTreeMap<&str, &Seen> = terminals.iter().map(|t| (t.address.as_str(), t)).collect();
         let mut plan = Plan::default();
         let mut picked = HashSet::new();
         for m in self.messages.values().filter(|m| m.state.open() && m.to != OWNER) {
             let mut m = m.clone();
-            let Some(t) = by_address.get(m.to.as_str()).filter(|t| t.live) else {
-                let why = match by_address.get(m.to.as_str()) {
-                    Some(_) => format!("{} has finished", m.to),
-                    None => format!("{} was removed", m.to),
+            // A bot's conversation is typed only into the terminal its thread names.
+            let conversation = conv::parse(&m.to).map(|(bot, _)| (bot, self.conversation(&m.to)));
+            let lead = match conversation {
+                Some((bot, Some(c))) if (bots.known)(bot) => match c.terminal.as_deref() {
+                    Some(t) => Ok(t),
+                    None => Err(None),
+                },
+                Some((bot, _)) => Err(Some(format!("bot {bot} was removed"))),
+                None => Ok(m.to.as_str()),
+            };
+            let target = lead.as_ref().ok().and_then(|a| by_address.get(a)).filter(|t| t.live);
+            let Some(t) = target else {
+                let why = match lead {
+                    Err(Some(why)) => why,
+                    // No live terminal leads it: it waits, and the conversation is woken
+                    // unless this is mail it already had (put back when it slept).
+                    _ if conversation.is_some() => {
+                        if m.state == Stage::Delivered {
+                            m.state = Stage::Queued;
+                            m.why = Some("its conversation slept before answering it".into());
+                            plan.change.messages.push(m);
+                            continue;
+                        }
+                        if m.attempts == 0 {
+                            plan.wake.push(m.to.clone());
+                        }
+                        let why = (bots.why)(&m.to).unwrap_or("waking");
+                        if m.state == Stage::Queued && m.why.as_deref() != Some(why) {
+                            m.why = Some(why.into());
+                            plan.change.messages.push(m);
+                        }
+                        continue;
+                    }
+                    _ if by_address.contains_key(m.to.as_str()) => format!("{} has finished", m.to),
+                    _ => format!("{} was removed", m.to),
                 };
                 if m.from != NOTICE {
                     let text = format!("{} to {} bounced: {why}. It went nowhere else.", m.id, m.to);
@@ -567,6 +702,7 @@ impl Book {
             match (t.not_ready, t.program) {
                 (None, Some(program)) => {
                     m.state = Stage::Delivering;
+                    m.typing_ms = Some(now);
                     m.attempts += 1;
                     m.why = None;
                     plan.change.messages.push(m.clone());
@@ -634,6 +770,10 @@ fn set_labels(labels: &mut BTreeMap<String, String>, set: &BTreeMap<String, Stri
 pub fn envelope(m: &Message, from: &str) -> String {
     let again = if m.attempts > 1 { format!(" again=\"{}\"", m.attempts) } else { String::new() };
     let re = m.in_reply_to.as_ref().map(|r| format!(" re=\"{r}\"")).unwrap_or_default();
+    // Typed again because its turn ended unanswered: owed instead of again.
+    let owed = m.nudged_ms.is_some() && m.forgotten_ms.is_none();
+    let again = if owed { String::new() } else { again };
+    let owed = if owed { " owed=\"1\"" } else { "" };
     let how = if m.from == NOTICE {
         format!("ack=\"{CLI} mail ack {}\"", m.id)
     } else {
@@ -642,5 +782,6 @@ pub fn envelope(m: &Message, from: &str) -> String {
     // The text can't open or close a tag of ours, so it can't pose as another message.
     let text =
         m.text.replace(&format!("<{CLI}"), &format!("&lt;{CLI}")).replace(&format!("</{CLI}"), &format!("&lt;/{CLI}"));
-    format!("<{CLI} mail=\"{}\" from=\"{from}\" thread=\"{}\"{re}{again} {how}>{text}</{CLI}>", m.id, m.thread)
+    let text = if owed.is_empty() { text } else { format!("{OWED_LINE}\n{text}") };
+    format!("<{CLI} mail=\"{}\" from=\"{from}\" thread=\"{}\"{re}{again}{owed} {how}>{text}</{CLI}>", m.id, m.thread)
 }

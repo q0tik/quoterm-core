@@ -145,7 +145,8 @@ restart, answered in its own conversation. If you receive
 answer with exactly that command (`hc mail reply m42 "..."`), or `hc mail ack
 m42` when no answer is needed. To hand it to another agent, use the `forward`
 command (`hc mail send reviewer "Check y.rs" --in m42`): the answer comes back
-to you in the same conversation. "Mail" at the end of this manual has the rest.
+to you in the same conversation. "Mail" at the end has the rest, `hc bots` and
+`hc routines` too (bots: `hc --skill bots`).
 
 ## Run programs
 

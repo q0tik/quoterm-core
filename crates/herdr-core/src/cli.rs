@@ -12,10 +12,12 @@ use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use std::io::{IsTerminal, Read};
 
+mod bots;
 mod file;
 mod machine;
 mod mail;
 mod output;
+mod routines;
 mod run;
 mod server;
 mod update;
@@ -80,9 +82,26 @@ enum Cmd {
         action: FileCmd,
     },
     /// Messages between agents and the owner, kept until read: send, reply, ack, ls, label.
+    #[command(after_help = mail::BOTS_HELP)]
     Mail {
         #[command(subcommand)]
         action: mail::MailCmd,
+    },
+    /// Bots: named agents with a folder, a conversation per piece of work, and routines.
+    Bots {
+        #[command(subcommand)]
+        action: Option<bots::BotsCmd>,
+    },
+    /// Bots' routines: list them (--bot cto), or run one now.
+    #[command(
+        args_conflicts_with_subcommands = true,
+        override_usage = "hc routines [--bot <BOT>]\n       hc routines <COMMAND>"
+    )]
+    Routines {
+        #[command(flatten)]
+        params: crate::routines::RoutinesListParams,
+        #[command(subcommand)]
+        action: Option<routines::RoutinesCmd>,
     },
     /// Start, stop or inspect the core.
     Server {
@@ -157,6 +176,10 @@ pub fn main() -> i32 {
         }
         [Some("--skill")] => {
             print!("{SKILL}");
+            return 0;
+        }
+        [Some("--skill"), Some("bots")] => {
+            print!("{}", include_str!("BOTS.md"));
             return 0;
         }
         [Some("--licenses")] => {
@@ -642,6 +665,8 @@ fn run(cmd: Option<Cmd>, json: bool, asked: bool) -> Result<Option<Out>, RpcErro
         Cmd::Update { from: Some(from), force, .. } => update(&paths, &from, force)?,
         Cmd::Machine { action } => machine(&paths, action, call)?,
         Cmd::Mail { action } => mail::mail(action, call)?,
+        Cmd::Bots { action } => bots::bots(action, call)?,
+        Cmd::Routines { params, action } => routines::routines(params, action, call)?,
         Cmd::File { action } => match file(action, asked, call)? {
             Some(out) => out,
             None => return Ok(None),
@@ -849,6 +874,14 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("mail ack", "mail.ack"),
     ("mail ls", "mail.list"),
     ("mail label", "mail.label"),
+    ("mail nudge", "mail.nudge"),
+    ("mail digest", "mail.digest"),
+    ("bots", "bots.list"),
+    ("bots show", "bots.show"),
+    ("bots wake", "bots.wake"),
+    ("bots restart", "bots.restart"),
+    ("routines", "routines.list"),
+    ("routines run", "routines.run"),
     ("templates", "templates.list"),
     ("schema", "rpc.discover"),
     ("server start", "server.status"),
