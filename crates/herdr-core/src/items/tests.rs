@@ -428,6 +428,10 @@ fn u11_mail_keeps_items_mail_to_the_item() {
     );
     mail.apply(mail.typed(&m.id, program, 4));
     assert!(mail.open_for("t1").is_empty(), "an item's mail waits for no reply");
+    // Owed again after a turn: it asks for the ack, as reply takes no item's mail.
+    let nudged = crate::mail::Message { nudged_ms: Some(5), ..typed.clone() };
+    let owed = crate::mail::envelope(&nudged, "owner");
+    assert!(owed.contains(crate::mail::OWED_LINE_ITEM) && !owed.contains(crate::mail::OWED_LINE), "{owed}");
     let e = mail.reply("t1", Some(&m.id), "ok", false, false, 5).unwrap_err();
     assert!(e.hint.contains("hc item comment i1"), "{}", e.hint);
     let all = crate::mail::Filter::default();
@@ -504,4 +508,27 @@ fn ub1_a_bots_items_belong_to_every_conversation_of_that_bot() {
     assert_eq!(kind(book.add(OWNER, &to, &p, 1)), "not_an_agent", "the owner without --bot");
     let f = Filter { agent: Some("bot:cto#".into()), closed_days: 7, ..Default::default() };
     assert_eq!(book.list(&f, 2).len(), 1);
+}
+
+#[test]
+fn a_bots_item_waiting_a_day_for_the_owner_is_in_the_digest() {
+    let mut book = Book::default();
+    let day = 24 * 3600 * 1000;
+    let to = |th: &str| Adding { agent: format!("bot:cto#{th}"), thread: Some(th.into()), ..Default::default() };
+    let p = ItemAddParams { title: "Audit".into(), ..Default::default() };
+    let old = take!(book, book.add(OWNER, &to("th13"), &p, 1).unwrap()).events[0].item.clone();
+    let young = take!(book, book.add(OWNER, &to("th14"), &p, 1).unwrap()).events[0].item.clone();
+    let ask = |id: &str| ItemAskParams { id: id.into(), questions: vec![asked("Go?", &[])], ..Default::default() };
+    let w = book.ask("bot:cto#th13", &ask(&old), 10).unwrap();
+    take(&mut book, w);
+    let w = book.ask("bot:cto#th14", &ask(&young), 2 * day).unwrap();
+    take(&mut book, w);
+    add(&mut book, "t7");
+    let mut digest = crate::owed::Digest {
+        since_ms: day,
+        bots: vec![crate::owed::DigestBot { bot: "qa".into(), forgotten: vec!["m3".into()], ..Default::default() }],
+    };
+    needs_you(&mut digest, &book);
+    let bots: Vec<(&str, &[String])> = digest.bots.iter().map(|b| (b.bot.as_str(), b.needs_you.as_slice())).collect();
+    assert_eq!(bots, [("cto", &["i1".to_string()][..]), ("qa", &[][..])], "only the one waiting more than a day");
 }

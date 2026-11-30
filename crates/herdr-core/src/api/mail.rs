@@ -150,5 +150,7 @@ pub(super) async fn mail_nudge(core: Ctx<'_>, p: MailNudgeParams) -> Result<Mess
 }
 
 pub(super) async fn mail_digest(core: Ctx<'_>, _: Empty) -> Result<crate::owed::Digest, RpcError> {
-    Ok(core.mail.read(|book| crate::owed::digest(book, now_ms())))
+    let mut digest = core.mail.read(|book| crate::owed::digest(book, now_ms()));
+    core.items.read(|book| crate::items::needs_you(&mut digest, book));
+    Ok(digest)
 }

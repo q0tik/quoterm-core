@@ -30,6 +30,9 @@ pub const NOTICE: &str = "mail";
 /// The first line of a message typed again because a turn ended without answering it.
 pub const OWED_LINE: &str =
     "You ended your turn without answering this. If you already did the work, only reply or ack it; don't do it again.";
+/// The same for an item's mail, which takes no reply: only its ack.
+pub const OWED_LINE_ITEM: &str =
+    "You ended your turn without acking this. If you already did the work, only ack it; don't do it again.";
 /// Why forgotten mail waits instead of being typed again.
 pub const FORGOTTEN: &str = "forgotten: it waits for the owner";
 /// Longer text goes in a file; send its path.
@@ -819,6 +822,7 @@ pub fn envelope(m: &Message, from: &str) -> String {
     // The text can't open or close a tag of ours, so it can't pose as another message.
     let text =
         m.text.replace(&format!("<{CLI}"), &format!("&lt;{CLI}")).replace(&format!("</{CLI}"), &format!("&lt;/{CLI}"));
-    let text = if owed.is_empty() { text } else { format!("{OWED_LINE}\n{text}") };
+    let line = if m.item.is_some() { OWED_LINE_ITEM } else { OWED_LINE };
+    let text = if owed.is_empty() { text } else { format!("{line}\n{text}") };
     format!("<{CLI} mail=\"{}\" from=\"{from}\" thread=\"{}\"{re}{again}{owed} {how}>{text}</{CLI}>", m.id, m.thread)
 }

@@ -519,6 +519,30 @@ impl Book {
     }
 }
 
+/// `mail digest`: bots' items that have needed the owner since before the
+/// digest's `since_ms` (the last time they went to needs-you).
+pub fn needs_you(digest: &mut crate::owed::Digest, book: &Book) {
+    for item in book.items.values().filter(|i| i.status == Status::NeedsYou) {
+        let Some(bot) = bot_of(&item.agent) else { continue };
+        let asked = book.events(&item.id).iter().rev().find_map(|k| match k.event.what {
+            What::Status { to: Status::NeedsYou, .. } => Some(k.event.at_ms),
+            _ => None,
+        });
+        if asked.is_none_or(|at| at > digest.since_ms) {
+            continue;
+        }
+        match digest.bots.iter_mut().find(|b| b.bot == bot) {
+            Some(b) => b.needs_you.push(item.id.clone()),
+            None => digest.bots.push(crate::owed::DigestBot {
+                bot: bot.into(),
+                needs_you: vec![item.id.clone()],
+                ..Default::default()
+            }),
+        }
+    }
+    digest.bots.sort_by(|a, b| a.bot.cmp(&b.bot));
+}
+
 /// An item after one more event: the one place its fields change.
 pub fn fold(item: Option<Item>, e: &Event, asked: &[Posed]) -> Option<Item> {
     let mut item = match (&e.what, item) {
