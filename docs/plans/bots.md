@@ -44,7 +44,10 @@
 - **Картинки через подписки (проверено на машине).** Codex 0.172.0: `image_generation` включён
   по умолчанию, встроенный `image_gen` не требует `OPENAI_API_KEY`. Antigravity `agy` 1.5.20:
   есть инструмент `generate_image` и модель Gemini 3 Pro Image, нужен вход. У Claude Code
-  генерации нет. Тратит лимит подписки, поэтому только по кнопке владельца.
+  генерации нет. Тратит лимит подписки, поэтому только по кнопке владельца. Промпт аватара
+  берём из Orca слово в слово (`orca/shared/avatar-generation/avatar-generation-prompt.ts:2-12`),
+  стиль по умолчанию — pixel art, как у всех нынешних ботов владельца; одна картинка за нажатие,
+  «Ещё вариант» и откат.
 - **Рутины** хранит папка бота, запускает ядро (оно живёт под launchd и работает при закрытом
   Quoterm), результат пишется в разговор рутины, история запусков — это и есть этот разговор.
 - **Этапы.** v1: разговоры без путаницы + карточка и базовые настройки + перенос ботов из Orca,
@@ -374,14 +377,61 @@ e2e с реальным PTY; **[промпт]** — держится на инс
 
 ### 5.1 Как делает Orca
 
-`orca/main/avatar-generation/`: на кнопку «сгенерировать» Orca выбирает первого готового
-агента из `['codex', 'grok']` (`orca/shared/avatar-generation/avatar-generation-contract.ts:3-4`).
-Codex считается готовым, если `codex features list` показывает `image_generation … true` и
-пользователь вошёл (`avatar-generation-capability.ts:56-66`). Запуск — одноразовый
+**Аватары владельца сейчас.** Файлы `~/.orca/bots/<папка>/avatar.png` (`bot`, `bot-2`, `cto`,
+`qa`, `seller`): все **PNG 512×512 с альфа-каналом**, 370–480 КБ (`sips -g pixelWidth -g
+pixelHeight -g format -g hasAlpha`). В `bot.json` у всех `"avatar": "upload:<id>"`,
+`avatarColor` и `avatarOutfit` пустые, то есть это не встроенные маскоты Orca, а сгенерированные
+картинки. Стиль у текущих ботов один: **пиксель-арт, портрет по плечи анфас, лицо по центру и
+на большую часть кадра, ровный однотонный фон до краёв** (бирюзовый, синий), без рамки и
+текста. Картинки в документ не копирую.
+
+Стиль задаёт не Orca, а описание владельца. Orca хранит описание, по которому сделан аватар,
+в настройках профиля (`profile-state.db`, домен `settings`, ключ
+`generatedAvatarDescriptions["local|<botId>|upload:<id>"]`,
+`orca/renderer/src/components/bots/generated-avatar-descriptions.ts:1-2,35-45`). У ботов
+владельца там (это его собственные подписи к картинкам, не переписка):
+
+| Бот | Описание, по которому сделан аватар |
+|---|---|
+| [CTO] Колямба | «Технический директор. Очень уверенный в себе, скуфоватый. pixel art» |
+| [QA] Август | «Руководитель тестироващиков, мужчина с косой, в очках круглых маленького диаметра. Волосы седоватые. pixel art.» |
+| [assistant] Крисс | «Молодая девушка у которой много пирсинга и белоснежные дреды (французские косички). Pixel art» |
+| [CSO] Витёк | «Успешный продажник, молодой директор по продажам! В стиле pixel-art cyberpunk» |
+
+**Встроенный промпт Orca** — `orca/shared/avatar-generation/avatar-generation-prompt.ts:2-12`;
+тот же текст в установленной Orca 1.4.280 (`LC_ALL=C grep -a -c "It is a profile avatar for an AI
+assistant in a chat app" /Applications/Orca.app/Contents/Resources/app.asar` → `1`). Описание
+пользователя (до 500 знаков, `avatar-generation-contract.ts:27`, пробелы схлопываются) встаёт
+строкой `Subject:` внутрь фиксированных инструкций; всё — одной строкой:
+
+```text
+Use your image generation tool to create exactly one image, then stop. It is a profile avatar for an AI assistant in a chat app, shown small and cropped to a circle, so it must read instantly at thumbnail size. Subject: <описание> Make it a square 1:1 image with the subject centered and filling most of the frame, on a simple uncluttered background that runs to the edges. Use a stylized character illustration with bold readable shapes and a limited palette, unless the subject names another art style. Do not draw a circle, badge, border or frame. No text, letters, logos, watermarks or interface elements. Do not run shell commands or edit files.
+```
+
+Отсюда и единый стиль: «стилизованная иллюстрация» по умолчанию, а «pixel art» в описании
+владельца её заменяет.
+
+**Провайдер и модель.** Агенты по порядку `['codex', 'grok']`
+(`orca/shared/avatar-generation/avatar-generation-contract.ts:3-4`); на кнопке — запомненный,
+иначе первый готовый (`avatar-generation-agent-choice.ts:3-13`). Codex готов, если
+`codex features list` показывает `image_generation … true` и пользователь вошёл
+(`orca/main/avatar-generation/avatar-generation-capability.ts:56-66`). Запуск — одноразовый
 `codex exec --json --skip-git-repo-check --ephemeral -s read-only -c model_reasoning_effort="low"
--C <tmp> -` с промптом из файла на stdin, тайм-аут 4 минуты (`avatar-image-agent-run.ts:29,53-69`);
-картинку берёт из `$CODEX_HOME/generated_images/<thread>` (`avatar-image-agent-run.ts:92-98`).
-Grok — запасной вариант. Antigravity Orca для картинок не использует.
+-C <tmp> -`, промпт на stdin, тайм-аут 4 минуты (`avatar-image-agent-run.ts:29,53-69`);
+картинка берётся из `$CODEX_HOME/generated_images/<thread>` (`avatar-image-agent-run.ts:92-98`).
+Модель картинки выбирает сам инструмент Codex `image_gen`, через **подписку ChatGPT** (вход
+Codex), без ключа API. Grok — запасной вариант через `XAI_API_KEY` или вход Grok
+(`avatar-generation-capability.ts:70-80`); Antigravity Orca для картинок не использует.
+
+**Перегенерация и варианты.** Один запуск — одна картинка («create exactly one image»). Окно
+выбора аватара — карусель: встроенные маскоты с цветами и нарядами
+(`orca/renderer/src/components/bots/bot-outfit-art.ts`), загрузка файла и плитка «Generate»
+(`AvatarGenerateFace.tsx:1-2`). Перегенерация — поправить описание («Edit description») и
+нажать Generate ещё раз; сделанные за сессию картинки помнятся (до 20,
+`generated-avatar-descriptions.ts:5-7`), а прежний аватар возвращается через Undo
+(`AvatarGenerateFace.tsx:49`). Сохраняется квадратный PNG 512 px
+(`avatar-generation-request-apply.ts:19`, `orca/shared/bot-avatar.ts:43`). Нескольких вариантов
+за один запуск нет.
 
 ### 5.2 Что доступно на этой машине без API-ключей с оплатой за токены
 
@@ -411,12 +461,29 @@ Grok — запасной вариант. Antigravity Orca для картино
 
 - **Где.** Приложение (мод `bots`), не ядро: ядро не рисует, а генерация — одноразовый процесс
   CLI, как `limits` спрашивает CLI о лимитах (`quoterm/defaults/AGENTS.md:1026-1046`).
-- **Провайдер в настройках.** Профиль → Аватар → «Сгенерировать»: выбор «ChatGPT (Codex)» или
-  «Google (Antigravity)», и аккаунт из Settings → Accounts (для Codex — его `CODEX_HOME`).
-  По умолчанию — тот, где лимит сейчас больше (читаем `quoterm.limits.state`).
-- **Запрос.** Из имени и назначения бота, правится перед отправкой. Codex — как в Orca (§5.1),
-  но с `CODEX_HOME` выбранного аккаунта; Antigravity — `agy -p "<запрос>"` в пустой временной
-  папке, `--print-timeout 4m`.
+- **Промпт — тот же, что в Orca, слово в слово** (§5.1; Orca под MIT, текст промпта — не код,
+  в исходнике указываем источник). Тогда новые аватары получаются в одном стиле с нынешними
+  при тех же описаниях. Одна адаптация для Antigravity: начало «Use your image generation tool»
+  остаётся (у `agy` это `generate_image`), а последнее предложение дополняем «Save only the
+  image.», потому что у `agy -p` нет флага «только инструмент картинки», как у Grok в Orca.
+- **Стиль по умолчанию — pixel art.** Все четыре нынешних аватара владельца сделаны с «pixel art»
+  в описании. Поле «Как выглядит» в Quoterm подставляет описание так: назначение бота + чип
+  «pixel art» (включён по умолчанию, снимается одним нажатием). Чип просто дописывает
+  «pixel art» в `Subject:`, как делал владелец руками.
+- **Перенос из Orca.** Импорт бота (§2.3) копирует `avatar.png` и берёт его описание из
+  `generatedAvatarDescriptions` Orca (только этот ключ), чтобы «Перегенерировать» начиналось с
+  того же описания.
+- **Провайдер в настройках.** Профиль → Аватар → «Сгенерировать»: «ChatGPT (Codex)» или
+  «Google (Antigravity)» и аккаунт из Settings → Accounts (для Codex — его `CODEX_HOME`).
+  Запоминается последний выбранный, как в Orca; рядом — текущий лимит из `quoterm.limits.state`.
+- **Вызов.** Codex — как в Orca (§5.1), но с `CODEX_HOME` выбранного аккаунта. Antigravity —
+  `agy -p "<промпт>" --output-format json --print-timeout 4m` в пустой временной папке; где
+  `agy` кладёт файл, выясняет первый реальный вызов (§5.2).
+- **Перегенерация и варианты.** Как в Orca: одна картинка за нажатие; «Ещё вариант» — новый
+  запуск с тем же или поправленным описанием. Все картинки сессии лежат лентой под плиткой
+  (`bots/<id>/avatars/<n>.png`, до 20), любую можно выбрать; «Вернуть прежний» — откат.
+  Кнопку «3 варианта сразу» не делаем: это три траты лимита, а владелец увидит их по одной так
+  же быстро. Вместо маскотов Orca — инициалы на цветном круге (без генерации).
 - **Фолбэк.** Не вышло у первого → кнопка «Попробовать через другой» (не автоматически: второй
   вызов тоже тратит лимит). Ни один не доступен → загрузить файл или инициалы с цветом
   (бесплатно, работает всегда).
@@ -426,7 +493,8 @@ Grok — запасной вариант. Antigravity Orca для картино
 - **Только с явного действия.** Генерация запускается только кнопкой владельца. Боты в v3 могут
   попросить картинку только вопросом item («сгенерировать обложку? [Да] [Нет]»); вызов
   делает приложение по нажатию «Да». Рутины картинки не генерируют.
-- **Результат.** `avatar.png` 512×512 в папке бота, прошлый — `avatar-<n>.png` для отката.
+- **Результат.** Квадрат, обрезанный по центру и сжатый до PNG 512×512 (как в Orca), —
+  `avatar.png` в папке бота; на экране обрезается кругом.
 
 ---
 
@@ -500,7 +568,7 @@ API ядра: `hc routines [--bot cto]` (список с `next_ms`, `last`), `hc
 | Папка бота: SOUL.md, MEMORY.md, skills/, аватар | **Берём** (+ `bot.md` вместо `bot.json`) | Уже у владельца, перенос копированием (§2.3) |
 | Память: строка на факт, детали в `memory/`, дата у новых строк | **Берём** | Работает; бот обучен |
 | Настройки: агент, модель, усилие, права, уведомления, пауза | **Берём** и показываем итоговую команду | Прозрачность: видно, что запустится |
-| Аватар через `codex exec` + `image_gen`, проверка `features list` | **Берём идею**, код свой; добавляем Antigravity и выбор аккаунта | Подписка Google тоже оплачена; MIT-лицензия Orca позволяет, но правило «fresh code» |
+| Аватар через `codex exec` + `image_gen`, проверка `features list`, промпт аватара | **Берём**: промпт слово в слово, вызов Codex тот же, код свой; добавляем Antigravity, выбор аккаунта и чип «pixel art» | Новые аватары в одном стиле с нынешними; подписка Google тоже оплачена; правило «fresh code» — для кода, текст промпта под MIT с указанием источника |
 | Расписания: пресеты, cron, `once`, пропущенные запуски, предпроверка | **Берём** поля | Привычные владельцу рутины переносятся 1:1 |
 | Home Chat как место для всего, что не нашло адреса | **Не делаем**: `direct` только для владельца + очередь «без адреса» | Главный источник раздувания (§1.2) |
 | `botMailSession`: адрес при доставке, откат в Home | **Не делаем**: адрес в письме, будим разговор, иначе bounce | 9/102 писем items и 68/232 писем ботов не туда |
