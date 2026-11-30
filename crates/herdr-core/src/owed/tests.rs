@@ -28,6 +28,7 @@ fn mail(id: u32, from: &str, to: &str, state: Stage, typing: Option<u64>) -> Mes
         forgotten_ms: None,
         attention: false,
         item: None,
+        notify: None,
     }
 }
 
