@@ -60,18 +60,48 @@ fn as_err(s: &Session, t: Option<&str>, args: &[&str]) -> (i32, String) {
     (out.status.code().unwrap_or(-1), e["error"]["kind"].as_str().unwrap_or_default().into())
 }
 
+/// Every core.log under `dir`, wherever this platform keeps it.
+fn logs(dir: &std::path::Path) -> String {
+    logs_named(dir, "core.log")
+}
+
+fn logs_named(dir: &std::path::Path, name: &str) -> String {
+    let mut out = String::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.push_str(&logs_named(&p, name));
+        } else if p.ends_with(name) {
+            out.push_str(&std::fs::read_to_string(&p).unwrap_or_default());
+        }
+    }
+    out
+}
+
 fn conversation(s: &Session, bot: &str, thread: &str) -> Value {
     let b = s.json(&["bots", "show", bot]);
     b["conversations"].as_array().unwrap().iter().find(|c| c["thread"] == thread).cloned().unwrap_or(Value::Null)
 }
 
 fn wait_conv(s: &Session, bot: &str, thread: &str, state: &str) -> Value {
-    let mut last = Value::Null;
-    wait_until_for(&format!("{bot}#{thread} {state}"), Duration::from_secs(15), || {
-        last = conversation(s, bot, thread);
-        last["state"] == state
-    });
-    last
+    let start = std::time::Instant::now();
+    let mut seen: Vec<String> = Vec::new();
+    loop {
+        let last = conversation(s, bot, thread);
+        if last["state"] == state {
+            return last;
+        }
+        let now = format!("{} {}", last["state"], last["terminal"]);
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+        if start.elapsed() > Duration::from_secs(15) {
+            let log = logs(&s.root.join("state"));
+            let mail = s.json(&["mail", "ls", "--thread", thread]);
+            panic!("{bot}#{thread} never {state}; seen {seen:?}\nmail: {mail}\ncore.log:\n{log}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// The task conversation of `thread` as `hc bots show` lists it (its item label too).
@@ -180,16 +210,21 @@ fn eb3_an_answer_wakes_its_sleeping_task_conversation_and_shows_in_its_history()
     assert_eq!(ls["agent"]["live"], true, "asleep is not gone");
     let a = s.json(&["item", "answer", &id, "--question", "q1", "--pick", "1"]);
     assert_eq!(a["mail"]["state"], "queued");
-    let write = a["events"][0]["id"].as_str().unwrap().to_string();
-    let why = || {
-        let shown = s.json(&["item", "show", &id])["events"].clone();
-        shown.as_array().unwrap().iter().find(|e| e["id"] == write.as_str()).unwrap()["mail"]["why"].clone()
-    };
-    wait_until("it waits for its conversation to wake", || why() == "waking");
-    let woken = wait_conv(&s, "cto", &t, "live")["terminal"].as_str().unwrap().to_string();
-    assert_ne!(woken, first);
     let m = a["mail"]["id"].as_str().unwrap().to_string();
+    // The woken terminal: the session's next one, this being its only conversation (it may be
+    // asleep again by the time we look: a fast host wakes, types and goes quiet within a few polls).
+    let mut woken = String::new();
+    wait_until_for("its conversation woken", Duration::from_secs(15), || {
+        let all = s.json(&["ls", "--all"])["terminals"].clone();
+        let next = all.as_array().unwrap().iter().find(|x| x["address"] != first.as_str());
+        woken = next.map(|x| x["address"].as_str().unwrap().to_string()).unwrap_or_default();
+        !woken.is_empty()
+    });
     wait_until("typed into the woken conversation", || text(&s, &woken).contains(&format!("got:<hc mail=\"{m}\"")));
+    // While no terminal led it, the mail waited saying so (the journal keeps each state it had).
+    let journal = logs_named(&s.root.join("state"), "mail.jsonl");
+    let waited = journal.lines().any(|l| l.contains(&format!("\"id\":\"{m}\"")) && l.contains("\"why\":\"waking\""));
+    assert!(waited, "{m} never waited with why: waking:\n{journal}");
     for filter in [["--thread", t.as_str()], ["--conversation", conv.as_str()]] {
         let listed = s.json(&[&["mail", "ls"], &filter[..]].concat())["messages"].clone();
         let mail = listed.as_array().unwrap().iter().find(|x| x["id"] == m.as_str()).cloned().unwrap();
