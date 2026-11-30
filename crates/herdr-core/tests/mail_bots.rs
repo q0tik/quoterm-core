@@ -83,3 +83,12 @@ fn the_owner_writes_to_direct_and_an_agent_asks_in_a_conversation_of_its_own() {
     let (code, err) = as_(&s, &t, &["mail", "send", &to, "let me in"]);
     assert_eq!((code, err["error"]["kind"].as_str()), (1, Some("direct_owner_only")), "{err}");
 }
+
+#[test]
+fn mail_help_carries_the_rules_of_bots_conversations() {
+    let s = Session::new();
+    let help = String::from_utf8(s.hc(&["mail", "--help"]).stdout).unwrap();
+    for rule in ["bot:cto#th12", "no_conversation", "direct_owner_only", "own_conversation", "--conversation"] {
+        assert!(help.contains(rule), "hc mail --help misses {rule}:\n{help}");
+    }
+}

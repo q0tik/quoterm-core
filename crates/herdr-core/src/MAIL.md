@@ -78,18 +78,9 @@ message it is typing first: only a crash can leave one half typed.
 
 ## Bots' conversations
 
-A bot's conversation has an address, `bot:cto#th12` (`hc --skill bots`). Mail
-to it is typed only into the terminal leading it, else waits and wakes it; in
-that terminal you are the conversation, and mail without `--in` stays in its
-thread. Mail to a terminal that leads or led one goes to the conversation.
-`hc mail ls --conversation bot:cto#th12`: its thread, and mail to or from it.
-Refused, nothing kept, with a hint: `no_conversation` (`bot:cto` alone is the
-owner's way to its `direct`: reply, `--new`, or `hc item add`),
-`direct_owner_only` (`direct` is the owner's and its bot's alone),
-`own_conversation` (a task writes to the owner in itself, never `--new`),
-`reserved_label`. The owner: `hc mail nudge m42`, `hc mail ack m42 --for
-bot:cto#th12`, `hc mail digest`; a routine's answer reaches them read unless
-`hc mail reply m42 "..." --attention`.
+A bot's conversation is a mailbox, `bot:cto#th12`; mail without `--in` stays
+in yours. Its rules and refusals (`no_conversation`, `direct_owner_only`,
+`own_conversation`): `hc mail --help`. Bots themselves: `hc --skill bots`.
 
 ## Known limits
 

@@ -78,7 +78,7 @@ pub(super) async fn mail_send(core: Ctx<'_>, p: MailSendParams) -> Result<Messag
         let (to, to_live) = recipient(core, book, &p.to)?;
         let known = |bot: &str| crate::bots::known(&core.lock(), bot);
         let route = Route { from: &from, to: &to, to_live, within: p.within.as_deref(), new: p.new };
-        let routed = book.route(&route, &known, now_ms()).map_err(|e| counted(e, &from, &to))?;
+        let routed = book.route(&route, &known, now_ms()).map_err(|e| counted(e, &book.mailbox(&from), &to))?;
         let send = Send {
             from: &routed.from,
             to: &routed.to,

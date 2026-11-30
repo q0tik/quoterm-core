@@ -82,6 +82,7 @@ enum Cmd {
         action: FileCmd,
     },
     /// Messages between agents and the owner, kept until read: send, reply, ack, ls, label.
+    #[command(after_help = mail::BOTS_HELP)]
     Mail {
         #[command(subcommand)]
         action: mail::MailCmd,
