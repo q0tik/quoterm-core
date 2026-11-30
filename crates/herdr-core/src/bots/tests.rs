@@ -151,3 +151,37 @@ fn a_crash_inside_item_add_is_repaired_one_way() {
         "th4 and th5 are under a minute old: their item add may still be running"
     );
 }
+
+#[tokio::test]
+async fn item_add_steps_open_a_task_label_it_and_wake_only_when_not_planned() {
+    let root = crate::test_tmp().join(format!("hc-bots-task-{}", crate::platform::random_hex()));
+    let paths = Paths {
+        state: root.join("state"),
+        config: root.join("config/config.toml"),
+        socket: root.join("run/core.sock"),
+        holder_socket: root.join("run/core.holder.sock"),
+    };
+    paths.create_dirs().unwrap();
+    std::fs::create_dir_all(dir(&paths).join("cto")).unwrap();
+    std::fs::write(dir(&paths).join("cto/bot.md"), CTO).unwrap();
+    let info = crate::api::CoreInfo { id: "test".into(), name: "test".into() };
+    let core = Core::start(paths, info).unwrap();
+    let wanted = |core: &Core| core.bots_wanted.queue.lock().unwrap().wake.clone();
+    assert_eq!(live::open_task(&core, "nobody").unwrap_err().kind, "not_found");
+    let planned = live::open_task(&core, "cto").unwrap();
+    assert_eq!((planned.bot.as_deref(), planned.kind.as_deref()), (Some("cto"), Some("task")));
+    assert_eq!(planned.labels.get("kind").map(String::as_str), Some("task"));
+    assert_eq!(live::task_added(&core, &planned.id, "i1", true).unwrap(), None);
+    assert!(wanted(&core).is_empty(), "a planned item does not wake its conversation");
+    let started = live::open_task(&core, "cto").unwrap();
+    live::task_added(&core, &started.id, "i2", false).unwrap();
+    assert_eq!(wanted(&core).into_iter().collect::<Vec<_>>(), [address("cto", &started.id)]);
+    let labels = |th: &str| core.mail.read(|b| b.thread(th).unwrap().labels.clone());
+    assert_eq!(labels(&started.id).get("item").map(String::as_str), Some("i2"));
+    // A crash after the item was written, before its label: the start labels it.
+    let half = live::open_task(&core, "cto").unwrap();
+    live::restore_tasks(&core, &BTreeMap::from([(half.id.clone(), "i3".to_string())]));
+    assert_eq!(labels(&half.id).get("item").map(String::as_str), Some("i3"));
+    drop(core);
+    std::fs::remove_dir_all(&root).unwrap();
+}

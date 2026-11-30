@@ -309,3 +309,55 @@ fn introduction(core: &Core, c: &Conv) -> String {
         crate::mail::CLI
     )
 }
+
+/// Step 1 of `item add` for a bot: its task conversation, before the item is
+/// written (step 2, items), so the item can name it.
+pub fn open_task(core: &Arc<Core>, bot: &str) -> Result<Thread, RpcError> {
+    match core.lock().bots.bots.get(bot) {
+        Some(Ok(_)) => {}
+        Some(Err(e)) => return Err(RpcError::new("invalid_bot", format!("{bot}: {e}"), "see hc bots")),
+        None => return Err(RpcError::new("not_found", format!("no bot {bot:?}"), "see hc bots")),
+    }
+    let route =
+        crate::mail::live::ThreadRoute { bot: bot.into(), kind: "task".into(), item: None, routine: None, from: None };
+    crate::mail::live::open_thread(core, route)
+}
+
+/// Step 3: the item is written; its thread is labelled `item=` and, unless the
+/// item is only planned, its conversation is woken. Returns the terminal
+/// leading it if one already does (the wake itself happens in the bots task).
+pub fn task_added(core: &Arc<Core>, thread: &str, item: &str, planned: bool) -> Result<Option<String>, RpcError> {
+    let labels = BTreeMap::from([("item".to_string(), item.to_string())]);
+    let labelled = core.mail.change(core, |book| book.label(thread, &labels))?;
+    let conversation = labelled.address().ok_or_else(|| RpcError::internal(format!("{thread} is no bot's")))?;
+    if !planned {
+        super::want(core, &conversation);
+    }
+    Ok(core.mail.read(|book| book.terminal_of(&conversation).map(String::from)).filter(|t| live_id(core, t).is_some()))
+}
+
+/// At start: task threads that a crash left between `item add`'s steps get
+/// their label (the item exists) or are archived (it never did). `items` maps
+/// a thread to the item that names it.
+pub fn restore_tasks(core: &Arc<Core>, items: &BTreeMap<String, String>) {
+    let threads: Vec<super::TaskThread> = core.mail.read(|book| {
+        book.threads()
+            .filter(|t| t.bot.is_some() && t.kind.as_deref() == Some("task"))
+            .filter(|t| t.labels.get("archived").is_none_or(|a| a != "1"))
+            .map(|t| super::TaskThread {
+                thread: t.id.clone(),
+                item: t.item.clone().or_else(|| t.labels.get("item").cloned()),
+                created_ms: t.created_ms,
+            })
+            .collect()
+    });
+    for repair in super::repair(&threads, items, now_ms()) {
+        let (thread, labels) = match repair {
+            super::Repair::Label { thread, item } => (thread, BTreeMap::from([("item".to_string(), item)])),
+            super::Repair::Archive(thread) => (thread, BTreeMap::from([("archived".to_string(), "1".to_string())])),
+        };
+        if let Err(e) = core.mail.change(core, |book| book.label(&thread, &labels)) {
+            let _ = writeln!(std::io::stderr(), "core: bots: cannot repair {thread}: {}", e.message);
+        }
+    }
+}

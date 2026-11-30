@@ -35,7 +35,7 @@ fn view(core: &Core, book: &Book, id: &str) -> BotView {
                 thread: t.id.clone(),
                 kind: t.kind.clone().unwrap_or_default(),
                 address: address.clone(),
-                item: t.item.clone(),
+                item: t.item.clone().or_else(|| t.labels.get("item").cloned()),
                 routine: t.routine.clone(),
                 from: t.labels.get("from").cloned(),
                 terminal: terminal.map(|t| t.address.clone()),
