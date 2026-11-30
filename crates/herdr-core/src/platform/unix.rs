@@ -370,14 +370,8 @@ fn display_is_live(display: &str, sockets: &Path) -> bool {
     let number = rest.split('.').next().unwrap_or(rest);
     let Ok(number) = number.parse::<u32>() else { return true };
     let path = sockets.join(format!("X{number}"));
-    if socket_is_live(&path, false) {
-        return true;
-    }
-    #[cfg(target_os = "linux")]
-    if socket_is_live(&path, true) {
-        return true;
-    }
-    false
+    // Linux X servers also listen on an abstract socket of the same name.
+    socket_is_live(&path, false) || (cfg!(target_os = "linux") && socket_is_live(&path, true))
 }
 
 /// Whether the Wayland compositor accepts connections at its socket.
