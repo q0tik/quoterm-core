@@ -40,6 +40,10 @@ orca-ref `97b3279a`.
 - **Оценка.** Ядро 26–35 ч агента, окно 19–27 ч, живая проверка 4–6 ч (до $2). Ядро и окно
   делаются параллельно по контракту §3, на интеграцию и живую проверку после обоих уходит 5–7 ч.
   Итого 49–68 ч, по стене 31–42 ч.
+- **MCP (§10).** `qc mcp` — stdio-сервер в том же бинаре, 13 tools 1:1 с подкомандами (9 items + 4 почты),
+  тот же JSON. Идентичность проверена опытом: Claude Code 2.1.332 и agy 1.5.20 передают `HC_*` серверу,
+  Codex 0.172.0 — нет, нужен `env_vars`. Без `HC_TERMINAL_ID` сервер отказывает, овнером не становится.
+  Письма по-прежнему печатаются в терминал. Схемы около 2,4 тыс. токенов. Отдельная оценка 15–20 ч + смоук CLI против MCP ($1–2).
 
 ---
 
@@ -926,6 +930,205 @@ defaults/mods/items/
 12. `.12` Выкатка у овнера: бэкап, `my-main.json`, `keys.json`, `herdr-app shot` *(§6.4)*
 13. `.13` Проверка через 2 недели: сколько items завели агенты и сколько вопросов закрыл овнер (`qc item ls --all --everyone --json | jq`)
 14. `.14` *(можно выкинуть из v1)* Архив закрытых items при журнале > 16 МБ *(T-core-9)*
+
+---
+
+## 10. MCP-адаптер (`qc mcp`)
+
+Дополнение от CTO (item 143): овнер спросил, не удобнее ли агентам нативный MCP, чем команды в
+терминале. Ниже только проект, кода нет. Источник правды по-прежнему CLI и API ядра, а MCP —
+тонкий слой над тем же API. Делать его можно независимо от items (почта есть уже сейчас), оценка
+отдельная (§10.8).
+
+### 10.1 Контракт: одна подкоманда — один tool
+
+- `qc mcp` — stdio-сервер MCP в том же бинаре (`Cmd::Mcp` в `cli.rs`, файл `cli/mcp.rs`). Он
+  отвечает на `initialize`, `tools/list` и `tools/call`. Новых зависимостей нет: JSON-RPC по
+  строкам на `serde_json`, а `tools/call` — это тот же `call(method, params)`, что у CLI
+  (`cli.rs:250-253`), с тем же `caller` (`cli.rs:684-687`).
+- Список tools — таблица `MCP_TOOLS: &[(&str, &str)]` (имя tool → метод API) рядом с `COMMANDS`
+  (`cli.rs:827`). `inputSchema` каждого tool — схема параметров метода из того же `methods!`
+  (`api.rs:71-194`), из которой генерируется OpenRPC (`schema/hc.openrpc.json`), без `caller`
+  и CLI-only полей (`-file`-двойники, `words`, `--wait`/`--etag`). Тест сравнивает: схема
+  tool == схема параметров метода в OpenRPC, так что 1:1 не разъедется.
+- Результат: `structuredContent` — **тот же JSON**, что `qc … --json` на stdout. В
+  `content: [{type:"text", text}]` — тот же JSON строкой, для клиентов, которые не читают
+  `structuredContent`. Ошибка — результат с `isError: true` и
+  `structuredContent: {"error":{"kind","message","hint"},"exit":12}`: те же `kind` и код выхода, что
+  в §3.1. Ошибкой протокола JSON-RPC это не считается.
+- `-file`-двойники в MCP не нужны: текст идёт строкой JSON, кавычки и обратные кавычки не
+  требуют экранирования (у CLI для этого и нужны `-file`). Длинный текст агент может прочитать
+  из файла сам.
+
+**Инструменты** (13; только то, что делает агент; `item_answer` и `mail_label` — овнерские и
+в MCP не выставляются):
+
+| tool | метод | CLI |
+|---|---|---|
+| `item_add` | `item.add` | `qc item add` |
+| `item_list` | `item.list` | `qc item ls` (без `--wait`/`--etag`) |
+| `item_show` | `item.show` | `qc item show` |
+| `item_set` | `item.set` | `qc item set` (без `--agent`: это овнерское) |
+| `item_comment` | `item.comment` | `qc item comment` |
+| `item_ask` | `item.ask` | `qc item ask`: группы `--ask/--option` — это сразу массив `questions` |
+| `item_link` | `item.link` | `qc item link` |
+| `item_done` | `item.done` | `qc item done` |
+| `item_cancel` | `item.cancel` | `qc item cancel` |
+| `mail_send` | `mail.send` | `qc mail send` (`to`, `text`, `in`, `labels`, `new`; `crates/herdr-core/src/mail/types.rs:8-32`) |
+| `mail_reply` | `mail.reply` | `qc mail reply` (`id`, `text`, `again`) |
+| `mail_ack` | `mail.ack` | `qc mail ack` (`ids`) |
+| `mail_list` | `mail.list` | `qc mail ls` |
+
+### 10.2 Идентичность агента: проверено на трёх CLI
+
+Ядро узнаёт агента по `HC_TERMINAL_ID`. Ядро ставит её при запуске терминала вместе с
+`HC_TERMINAL_SOCKET` (`api/run.rs:216-217`). Клиент берёт её, только если
+`HC_TERMINAL_SOCKET` совпадает с сокетом, к которому он подключается (`client.rs:313-317`).
+Без неё вызов считается вызовом **овнера** (`api/mail.rs:9`). Значит, MCP-сервер, у которого
+переменные потерялись, стал бы овнером, и это опасно: он смог бы отвечать на вопросы items.
+Группа процессов на идентичность не влияет. Она важна только для доставки: «кто читает
+терминал» выбирается среди процессов, у которых stdin — терминал, а у MCP-сервера stdin —
+pipe, поэтому агентом он не считается (`foreground.rs:105-112`).
+
+Проверка 2026-11-30: проба-сервер (`sh`, пишет своё окружение и `ps` себя и родителя, отвечает
+на `initialize`). Окружение родителя задано через `env -i` с `HC_TERMINAL_ID=t99`,
+`HC_TERMINAL_SOCKET`, `HC_SESSION`, `XDG_STATE_HOME`. HOME изолирован (`/var/tmp/qc-mcp-probe/home`,
+без копий и симлинков на настоящие конфиги), входа в аккаунты нет, поэтому API-вызовов и трат нет.
+
+| CLI (версия) | Как запущен сервер | Переменные `HC_*` | Родитель / группа |
+|---|---|---|---|
+| Claude Code 2.1.332 | `claude mcp add --scope user` в изолированном HOME, затем `claude mcp get probe` (health-check, «✔ Connected») | **все переданы** | родитель `claude`, та же группа процессов |
+| Codex 0.172.0 | `codex exec -c 'mcp_servers.probe.command=…' -c 'mcp_servers.probe.args=[…]'` (сервер поднялся до 401 без входа) | **не переданы** (`<unset>` все четыре) | родитель `codex`, **своя** группа процессов |
+| Codex 0.172.0 + `-c 'mcp_servers.probe.env_vars=["HC_TERMINAL_ID","HC_TERMINAL_SOCKET","HC_SESSION","XDG_STATE_HOME"]'` | то же | **все переданы** | то же |
+| agy 1.5.20 | `~/.gemini/config/mcp_config.json` в изолированном HOME, `agy -p` | **все переданы** | родитель `agy`, та же группа процессов |
+
+Доки это не покрывают: страница MCP Claude Code описывает только `--env`/`env`
+(https://code.claude.com/docs/en/mcp), а Codex описывает `env` и `env_vars` («Environment
+variables to allow and forward»), но не говорит, что передаётся по умолчанию
+(https://learn.chatgpt.com/docs/extend/mcp?surface=cli). Поэтому опыт обязателен, а версии записаны.
+
+Чем закрываем:
+1. **`qc mcp` никогда не становится овнером.** Без `HC_TERMINAL_ID` сервер стартует (чтобы CLI
+   агента не падал), но каждый `tools/call` отвечает `isError` с `kind: "not_an_agent"`:
+   «qc mcp runs outside a core terminal: HC_TERMINAL_ID is missing (Codex: add
+   `mcp_servers.qc.env_vars`)». Режима овнера у MCP нет: овнеру хватает окна и CLI.
+2. **Сокет — из `HC_TERMINAL_SOCKET`.** Если он задан, `qc mcp` подключается прямо к нему, и
+   `HC_SESSION`/`XDG_*` не нужны. Codex тогда пробрасывает только две переменные:
+   `env_vars=["HC_TERMINAL_ID","HC_TERMINAL_SOCKET"]`.
+3. Ядро проверяет агента на каждом вызове (`api/mail.rs:13-27`). Если агент в терминале
+   закончился, а сервер остался, вызов получает `not_an_agent`, как и CLI.
+4. Тест E-mcp-1: `qc mcp` без `HC_TERMINAL_ID` отвечает `not_an_agent` на любой вызов и ничего не пишет.
+
+### 10.3 Как Quoterm подключает сервер агентам, которых запускает
+
+Quoterm запускает агента по `run` из `programs.json` (`quoterm/defaults/programs.json:5,6,16`:
+`["claude"]`, `["codex","--no-daemon"]`, `["agy"]`), а `programs.json` пользователя меняет `run`
+по полям (`quoterm/defaults/AGENTS.md:945-950`). Поэтому подключаем флагами одного запуска,
+не трогая глобальные конфиги агентов. Сервер получают только агенты в терминалах ядра.
+
+| Агент | Как (проверено по `--help` и бинарю) | `run` |
+|---|---|---|
+| Claude Code | `--mcp-config <configs...>` «Load MCP servers from JSON files or strings» (`claude --help`) | `["claude","--mcp-config","{\"mcpServers\":{\"qc\":{\"command\":\"qc\",\"args\":[\"mcp\"]}}}"]` |
+| Codex | `-c, --config <key=value>` переопределяет ключ `config.toml`, значение — TOML (`codex --help`). Запуск сервера через `-c mcp_servers.<n>.command` проверен опытом (§10.2) | `["codex","--no-daemon","-c","mcp_servers.qc.command=\"qc\"","-c","mcp_servers.qc.args=[\"mcp\"]","-c","mcp_servers.qc.env_vars=[\"HC_TERMINAL_ID\",\"HC_TERMINAL_SOCKET\"]"]` |
+| agy | Флага для одного запуска **нет**: в `agy --help` нет MCP-флага, `--settings` — ключи `settings.json`, а MCP живёт в `mcp_config.json` (встроенные доки agy и https://antigravity.google/docs/mcp: глобально `~/.gemini/config/mcp_config.json`, в проекте `<workspace>/.agents/mcp_config.json`) | `run` не меняется. Сервер регистрируется глобально: `agy mcp add qc qc mcp`. Вне терминалов ядра он отвечает `not_an_agent` (§10.2, п. 1) |
+
+- Строковую форму `--mcp-config` в живой сессии проверяет T-mcp-5. Запасной вариант — файл
+  `~/.config/quoterm/mcp/qc.json`, который пишет мод или установщик.
+- Агенты, запущенные через `qc run` и шаблоны (`docs/templates.md`), получают те же флаги в
+  `command:` шаблона.
+- Харнесс овнера (`~/Developer/universal-harness`) раскладывает глобальные MCP из
+  `~/.agents/mcp.json`. Его генератор для Codex пишет `env`, но не `env_vars`
+  (`universal-harness/bin/uh:509-510`). Поэтому через `uh` Codex получил бы сервер без
+  идентичности (п. 1 спасает от вреда, но пользы не будет). Рекомендация — флаги в
+  `programs.json`, а `uh` — только если в нём появится `env_vars`.
+- У овнера `~/.config/quoterm/programs.json` правится при выкатке с бэкапом, как раскладка (§6.4).
+  Сейчас ничего не трогаем. По умолчанию в `defaults/programs.json` MCP **не** включается до
+  смоука §10.7.
+
+### 10.4 Входящие письма остаются в терминале
+
+MCP не заменяет печать письма в терминал, и это так и остаётся. Причины:
+- В MCP сервер говорит, только когда модель вызывает tool. Уведомления сервера
+  (`notifications/*`) клиенты не превращают в ход модели. В справке трёх CLI нет способа
+  вложить сообщение сервера в разговор (`claude --help`, `codex --help`, `agy --help` проверены).
+- Печать в терминал — единственное, что будит агента в покое и работает одинаково для любого
+  агента, с MCP и без. Повтор новому воплощению (`again`) и отметка «delivered» держатся на
+  наблюдаемой печати (`mail.rs:531-585`).
+- MCP меняет только **исходящую** сторону: ответить (`mail_reply`), спросить (`item_ask`),
+  закрыть (`item_done`). Конверт письма тогда может называть и tool:
+  `reply="qc mail reply m42"` остаётся, а `MAIL.md` добавляет «or the `mail_reply` tool with
+  `id: m42`». Сам конверт не меняется.
+
+### 10.5 Цена в токенах
+
+Схемы собраны так, как их отдаст `tools/list`: имя, описание и `inputSchema`, JSON без пробелов.
+- Почта, 4 tools: 2 873 символа. Посчитано из `schema/hc.openrpc.json` (описания методов +
+  параметры без `caller`): `mail.send` 1198, `mail.reply` 536, `mail.ack` 247, `mail.list` 892.
+- Items, 9 tools: около 5 600 символов. Черновые схемы по контракту §3, самые большие —
+  `item_ask` 1211 и `item_set` 1029.
+- Итого около **8 500 символов ≈ 2,4 тыс. токенов** (JSON-схемы примерно по 3,5 символа на токен).
+
+Сколько это стоит сессии:
+- **Claude Code**: «Tool search is enabled by default: MCP tools are deferred and discovered on
+  demand», и «Only tool names and server instructions load at session start», в том числе
+  для Haiku 4.5 и новее (https://code.claude.com/docs/en/mcp). На старте это около 13 имён
+  (~150 токенов), а схема грузится, когда агент ищет tool (до ~2,4 тыс. разово).
+- **Codex и agy**: схемы загружаются заранее. agy прямо пишет «Discovered tools are
+  automatically added to the agent's toolset and listed in the system prompt» (встроенные
+  доки agy). Это ~2,4 тыс. токенов в каждом запросе, обычно из кэша промпта.
+- Для сравнения, CLI: агент читает `qc --skill` один раз, а это `SKILL.md` 23,3 КБ +
+  `MAIL.md` 6,2 КБ ≈ 7–8 тыс. токенов, и они остаются в контексте. MCP мануал не отменяет:
+  правила «когда» (заводить item, не отвечать текстом на экране) остаются в нём, а tools
+  забирают только «как».
+- Тест-бюджет: сумма схем `tools/list` ≤ 10 000 символов (проверка в T-mcp-4), чтобы описания
+  не разрастались незаметно.
+
+### 10.6 Риски MCP (одной строкой)
+
+- Codex без `env_vars` даёт сервер без идентичности: пользы нет, вред закрыт отказом `not_an_agent`.
+- Поведение CLI агентов (наследование env, tool search) меняется между версиями: проба §10.2 становится тестом T-mcp-6 и запускается при обновлении агентов.
+- agy подключается только глобально: агенты agy вне ядра видят tools, которые всегда отказывают.
+- Два пути (CLI и MCP) удваивают поверхность мануала: правило «одна команда — один tool» и тест схем держат их одинаковыми.
+
+### 10.7 Как сравнить CLI и MCP на haiku-смоуке
+
+- **Набор задач** (10, одинаковые для обоих плеч, из сценариев §1 и почты): ответить на письмо
+  в его треде; передать письмо помощнику через `--in` и потом ответить овнеру; ack
+  уведомления; завести item из письма (`--in`); спросить овнера с 2 вариантами и
+  рекомендацией; два вопроса в одном ask; дождаться ответа и закрыть с note; cancel с
+  причиной; конфликт версии (перечитать и повторить); прочитать item после `again`.
+- **Плечи:** (A) только CLI (без MCP); (B) MCP включён (`--mcp-config … --strict-mcp-config`), мануал
+  тот же. Claude Code `--model haiku`, изолированное ядро и HOME, как в §7.4.
+- **Метрика — доля правильных ответов через протокол:** задача засчитана, если в журналах
+  ядра (`mail.jsonl`, `items.jsonl`) есть ожидаемая запись (ответ в нужном треде, ask с
+  вариантами, done с note…) и нет ошибочной (ответ текстом на экране без записи,
+  `mail send owner` вместо `reply`, лишний дубль). Плюс токены и число ходов на задачу
+  (из транскриптов).
+- **Решение:** если B ≥ A + 10 п. п. при не большей цене, MCP включается по умолчанию для
+  Claude Code в `defaults/programs.json`. Иначе остаётся опцией.
+- **Бюджет:** 2 плеча × 10 задач × 1 прогон, оценка $1–2. Если после первых 5 задач плеча A
+  цена выше $0,8, набор сокращается до 6 задач, и это сказано в отчёте. Запуск только с
+  разрешения (правило `AGENTS.md`: смоуки с настоящими агентами стоят денег).
+
+### 10.8 Оценка (отдельно от §8)
+
+| Задача | Что | Часы |
+|---|---|---|
+| T-mcp-1 | `cli/mcp.rs`: stdio JSON-RPC (`initialize`, `tools/list`, `tools/call`), подключение к `HC_TERMINAL_SOCKET`, отказ без `HC_TERMINAL_ID` | 3–4 |
+| T-mcp-2 | `MCP_TOOLS`, схемы из `methods!` без `caller` и CLI-only полей, результат и ошибки в формах §10.1 | 2–3 |
+| T-mcp-3 | Почта в MCP (4 tools) — можно сразу, до items | 1 |
+| T-mcp-4 | Тесты: схема tool == OpenRPC; результат tool == `--json` CLI на том же вызове; без `HC_TERMINAL_ID` — `not_an_agent` и ничего не записано; бюджет схем ≤ 10 000 | 3–4 |
+| T-mcp-5 | Конфиги: `run` для Claude Code и Codex, `agy mcp add`, строка `--mcp-config` проверена в живой сессии, абзац в `SKILL.md`/`MAIL.md`/`ITEMS.md`, `quoterm/defaults/AGENTS.md` | 2–3 |
+| T-mcp-6 | Проба наследования env (§10.2) как скрипт-тест для обновлений агентов | 1 |
+| T-mcp-7 | Смоук CLI против MCP на haiku (§10.7), отчёт | 3–4 (+ $1–2) |
+| | **Итого MCP** | **15–20** |
+
+Параллельность: T-mcp-1…3 не ждут items и идут сразу после ревью. Item-tools (часть T-mcp-2)
+подключаются после T-core-5 (методы `item.*`). T-mcp-7 идёт после T-live-1 или вместе с ним
+на одном изолированном стенде. Окна это не касается.
+
+Задачи в beads (к эпику §9): `.15` `qc mcp` и почта в MCP (T-mcp-1…4); `.16` item-tools и
+конфиги агентов (T-mcp-2, -5, -6); `.17` смоук CLI против MCP (T-mcp-7).
 
 ---
 
