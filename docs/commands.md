@@ -715,8 +715,8 @@ Options:
 ```text
 Bots' routines: list them (--bot cto), or run one now
 
-Usage: hc routines [OPTIONS]
-       herdr-core routines <COMMAND>
+Usage: hc routines [--bot <BOT>]
+       hc routines <COMMAND>
 
 Commands:
   run   Run a routine now: hc routines run cto/weekly-audit

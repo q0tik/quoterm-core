@@ -92,3 +92,18 @@ fn mail_help_carries_the_rules_of_bots_conversations() {
         assert!(help.contains(rule), "hc mail --help misses {rule}:\n{help}");
     }
 }
+
+#[test]
+fn only_the_owner_nudges_and_acks_for_a_conversation() {
+    let (s, t) = setup();
+    let m = s.json(&["mail", "send", "bot:cto", "status?"]);
+    let (id, to) = (m["id"].as_str().unwrap(), m["to"].as_str().unwrap());
+    let (code, err) = as_(&s, &t, &["mail", "nudge", id]);
+    assert_eq!((code, err["error"]["kind"].as_str()), (1, Some("owner_only")), "{err}");
+    let (code, err) = as_(&s, &t, &["mail", "ack", id, "--for", to]);
+    assert_eq!((code, err["error"]["kind"].as_str()), (1, Some("owner_only")), "{err}");
+    let nudged = s.json(&["mail", "nudge", id]);
+    assert!(nudged["nudged_ms"].is_u64(), "{nudged}");
+    let acked = s.json(&["mail", "ack", id, "--for", to]);
+    assert_eq!(acked["messages"][0]["state"], "read", "no answer needed");
+}
