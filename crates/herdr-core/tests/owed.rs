@@ -97,3 +97,29 @@ fn an_agent_that_waits_for_permission_owes_nothing() {
     let m = message(&s, &m);
     assert!(m["owed_ms"].is_null() && m["forgotten_ms"].is_null(), "{m}");
 }
+
+#[test]
+fn turn_ends_with_mail_owed_and_mail_sent_at_once_never_hang_the_core() {
+    let s = session();
+    let agents: Vec<String> = (0..3).map(|_| agent(&s, "done")).collect();
+    // Each turn end owes, retypes and forgets while the owner keeps sending: the book and the
+    // core's lock are taken in one order only, or this hangs (the watchdog fails it).
+    let sent: Vec<String> = std::thread::scope(|scope| {
+        let senders: Vec<_> = agents
+            .iter()
+            .map(|t| {
+                scope.spawn(|| {
+                    (0..5)
+                        .map(|i| s.json(&["mail", "send", t, &format!("n{i}")])["id"].as_str().unwrap().to_string())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        senders.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    wait_until_for("all forgotten", std::time::Duration::from_secs(60), || {
+        let all = s.json(&["mail", "ls", "--all"])["messages"].clone();
+        let all = all.as_array().unwrap();
+        sent.iter().all(|id| all.iter().any(|m| m["id"] == id.as_str() && m["forgotten_ms"].is_u64()))
+    });
+}
