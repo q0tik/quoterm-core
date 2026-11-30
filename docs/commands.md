@@ -102,9 +102,9 @@ Bots: named agents with a folder, a conversation per piece of work, and routines
 Usage: hc bots [OPTIONS] [COMMAND]
 
 Commands:
-  show     One bot with its conversations and routines
-  wake     Wake a bot's conversation: hc bots wake cto th12
-  restart  Restart a bot's conversation with a fresh agent
+  show     One bot, with its conversations and routines
+  wake     Wake a conversation now (bot, thread): its terminal starts if it has none
+  restart  Start a conversation over (bot, thread); on direct, a new direct conversation, the old one archived
   help     Print this message or the help of the given subcommand(s)
 
 Options:
@@ -115,7 +115,7 @@ Options:
 ## hc bots restart
 
 ```text
-Restart a bot's conversation with a fresh agent
+Start a conversation over (bot, thread); on direct, a new direct conversation, the old one archived
 
 Usage: hc bots restart [OPTIONS] <BOT> <THREAD>
 
@@ -131,7 +131,7 @@ Options:
 ## hc bots show
 
 ```text
-One bot with its conversations and routines
+One bot, with its conversations and routines
 
 Usage: hc bots show [OPTIONS] <BOT>
 
@@ -146,7 +146,7 @@ Options:
 ## hc bots wake
 
 ```text
-Wake a bot's conversation: hc bots wake cto th12
+Wake a conversation now (bot, thread): its terminal starts if it has none
 
 Usage: hc bots wake [OPTIONS] <BOT> <THREAD>
 

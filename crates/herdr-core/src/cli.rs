@@ -178,6 +178,10 @@ pub fn main() -> i32 {
             print!("{SKILL}");
             return 0;
         }
+        [Some("--skill"), Some("bots")] => {
+            print!("{}", include_str!("BOTS.md"));
+            return 0;
+        }
         [Some("--licenses")] => {
             print!("{}", include_str!("../THIRD-PARTY-NOTICES"));
             return 0;

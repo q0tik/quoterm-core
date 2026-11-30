@@ -331,3 +331,11 @@ fn waking_listing_and_mail_at_once_never_hang() {
     assert!(start.elapsed() < Duration::from_secs(30), "took {:?}", start.elapsed());
     assert_eq!(s.json(&["mail", "ls", "--thread", "th1"])["messages"].as_array().unwrap().len(), 16, "nothing lost");
 }
+
+#[test]
+fn the_bots_manual_is_its_own_skill_page() {
+    let out = Session::new().hc(&["--skill", "bots"]);
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("# Bots") && text.contains("## Sleep and waking") && text.contains("hc bots wake"), "{text}");
+}
