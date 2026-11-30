@@ -36,7 +36,8 @@ Talk to programs
                               messages kept until read, answers back in their
                               conversation (--skill: Mail)
   bots [show|wake|restart]    bots: a folder, a conversation per piece of work
-  routines [run]              bots' routines on a schedule
+  routines [run|login]        bots' routines on a schedule; login on: start the
+                              core at login so they run with the app closed
   put <t> <file>              send a file beside it, print where it landed
 
 No terminal
@@ -719,8 +720,9 @@ Usage: hc routines [--bot <BOT>]
        hc routines <COMMAND>
 
 Commands:
-  run   Run a routine now: hc routines run cto/weekly-audit
-  help  Print this message or the help of the given subcommand(s)
+  run    Run a routine now, whatever its schedule: hc routines run cto/weekly-audit
+  login  Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status
+  help   Print this message or the help of the given subcommand(s)
 
 Options:
       --bot <BOT>  One bot's routines (`cto`)
@@ -728,10 +730,26 @@ Options:
   -h, --help       Print help
 ```
 
+## hc routines login
+
+```text
+Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status
+
+Usage: hc routines login [OPTIONS] <ACTION>
+
+Arguments:
+  <ACTION>  [possible values: on, off, status]
+
+Options:
+      --dry-run  Show the LaunchAgent and the launchctl commands; change nothing
+      --json     JSON output even in a terminal
+  -h, --help     Print help
+```
+
 ## hc routines run
 
 ```text
-Run a routine now: hc routines run cto/weekly-audit
+Run a routine now, whatever its schedule: hc routines run cto/weekly-audit
 
 Usage: hc routines run [OPTIONS] <ROUTINE>
 
