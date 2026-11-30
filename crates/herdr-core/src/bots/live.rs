@@ -38,9 +38,10 @@ pub(crate) struct Conv {
 pub(crate) fn conversations(book: &Book) -> Vec<Conv> {
     let mut by_address: BTreeMap<String, (bool, bool)> = BTreeMap::new();
     for m in book.messages() {
-        if split(&m.to).is_some() && matches!(m.state, Stage::Queued | Stage::Delivering) {
+        // Forgotten mail waits for the owner's nudge: it neither wakes nor keeps awake, nor does a notice wake.
+        if split(&m.to).is_some() && matches!(m.state, Stage::Queued | Stage::Delivering) && m.forgotten_ms.is_none() {
             let e = by_address.entry(m.to.clone()).or_default();
-            e.0 |= m.state == Stage::Queued && m.attempts == 0;
+            e.0 |= m.state == Stage::Queued && m.attempts == 0 && m.from != crate::mail::NOTICE;
             e.1 = true;
         }
     }

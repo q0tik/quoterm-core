@@ -92,6 +92,7 @@ const CORE_INPUTS: &[&str] = &[
     "HC_HOLDER_GRACE_MS",
     "HC_IMAGE_ANSWER_MS",
     "HC_MAIL_CRASH_AFTER_TYPING",
+    "HC_OWED_FORGET_MS",
     "HC_QUIET_MS",
     "HC_READY_MS",
     "HC_RECONNECT_MS",
