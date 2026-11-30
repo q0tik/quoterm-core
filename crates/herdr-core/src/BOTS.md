@@ -52,6 +52,54 @@ typed into you as usual; answer it with `hc mail reply`. Mail you send without
   otherwise free to sleep; else its mail waits (`why: bot_busy`).
 - `paused: yes`: nothing wakes, mail waits (`why: paused`).
 
+## Routines
+
+A routine is a file in the bot's folder, `routines/<name>.md` (name like the
+bot's id), read fresh each minute:
+
+```markdown
+---
+every: weekly mon 10:00
+missed: once
+fresh: yes
+notify: attention
+enabled: yes
+---
+Audit the process: what is stuck, what closed, what repeats. Answer this message with the result.
+```
+
+- `every`: `hourly`, `daily HH:MM`, `weekdays HH:MM`, `weekly mon HH:MM`, or
+  5 cron fields (`*/15 9-17 * * mon-fri`), in local time. Or `once:
+  2026-12-12T10:00` (ISO 8601, local unless it says `Z` or `+03:00`).
+- `on: forgotten`: also (or only) run when an answer owed by one of the bot's
+  conversations is forgotten; the run lists them (`Forgotten answers: m42 (bot:cto#th13)`).
+- `check: <shell line>`: run first in the bot's folder; anything but exit 0
+  skips the run.
+- `missed`: `once` (default) runs the latest run missed while the core was
+  away, if it is at most 6 h late; `skip` skips it. A run is on time within 2 min.
+- `fresh: yes` (default): each run gets a new agent; `no` continues the last.
+- `notify`: `attention` (default: the owner hears only of an answer sent with
+  `--attention`), `always`, `never`.
+- `enabled: no` turns it off; `paused: yes` in `bot.md` skips its runs.
+
+Each run is a message from the owner into the routine's own conversation
+(`kind=routine`, labels `bot`, `kind`, `routine`), never `direct`. The agent
+answers it with `hc mail reply <id>`. That conversation is the history: every
+run with its state and answer, every skip as a read notice from `mail`
+(`routine skipped (missed|check|paused): …`), every failed start as an unread
+one (`routine failed: …`). A routine never seen to run counts from when its file
+was last written.
+
+`hc routines [--bot cto]` lists them with `next_ms` and `last`; `hc routines run
+cto/weekly-audit` runs one now. Events: `routine` with `{routine, thread,
+message, skipped}`.
+
+So routines run after a reboot with the app closed, `hc routines login on`
+(macOS) installs a LaunchAgent (`dev.herdr.core.<session>.login`) that runs
+`hc connect` at login: the app's own way in, which starts the core with the
+login's environment if none answers. `off` removes it, `status` shows it,
+`--dry-run` shows the plist and the launchctl commands without changing anything.
+
 ## Commands
 
 ```sh

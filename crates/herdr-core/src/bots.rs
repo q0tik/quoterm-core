@@ -34,6 +34,8 @@ pub struct Registry {
     pub bots: BTreeMap<String, Result<String, String>>,
     /// Conversations whose mail waits for a terminal, and why: `waking`, `bot_busy` or `paused`.
     pub waiting: BTreeMap<String, &'static str>,
+    /// `bots/`, to look for a bot made since the last read.
+    pub dir: PathBuf,
 }
 
 /// Conversations that want a terminal, filled from anywhere (also under the
@@ -91,6 +93,7 @@ pub fn scan(paths: &Paths) -> Registry {
                 (id, name)
             })
             .collect(),
+        dir: dir(paths),
         ..Default::default()
     }
 }
@@ -184,9 +187,10 @@ fn queue(core: &Core, conversation: &str, fresh: bool) {
     core.bots_wanted.due.notify_one();
 }
 
-/// Whether a bot by this id exists (its folder has a `bot.md`), as last read.
+/// Whether a bot by this id exists (its folder has a `bot.md`): as last read,
+/// else on disk (one made since).
 pub fn known(st: &State, bot: &str) -> bool {
-    st.bots.bots.contains_key(bot)
+    st.bots.bots.contains_key(bot) || valid_id(bot) && st.bots.dir.join(bot).join("bot.md").is_file()
 }
 
 /// A bot's display name (`name` in bot.md), as last read; None when unknown or broken.

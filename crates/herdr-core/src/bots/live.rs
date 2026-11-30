@@ -313,11 +313,11 @@ fn introduction(core: &Core, c: &Conv) -> String {
 /// Step 1 of `item add` for a bot: its task conversation, before the item is
 /// written (step 2, items), so the item can name it.
 pub fn open_task(core: &Arc<Core>, bot: &str) -> Result<Thread, RpcError> {
-    match core.lock().bots.bots.get(bot) {
-        Some(Ok(_)) => {}
-        Some(Err(e)) => return Err(RpcError::new("invalid_bot", format!("{bot}: {e}"), "see hc bots")),
-        None => return Err(RpcError::new("not_found", format!("no bot {bot:?}"), "see hc bots")),
+    if !super::known(&core.lock(), bot) {
+        return Err(RpcError::new("not_found", format!("no bot {bot:?}"), "see hc bots"));
     }
+    // Read fresh: a bot made or broken since the last round.
+    super::read(&core.paths, bot).map_err(|e| RpcError::new("invalid_bot", format!("{bot}: {e}"), "see hc bots"))?;
     let route =
         crate::mail::live::ThreadRoute { bot: bot.into(), kind: "task".into(), item: None, routine: None, from: None };
     crate::mail::live::open_thread(core, route)
