@@ -327,6 +327,6 @@ fn a_notice_waits_for_a_sleeping_conversation_without_waking_it() {
     assert!(plan.wake.is_empty(), "a notice does not wake it");
     post(&mut book, OWNER, &task, None, false).unwrap();
     let plan = book.plan(&[], &Default::default(), &bots, 5);
-    assert_eq!(plan.wake, [task.clone()], "mail that asks something does");
+    assert_eq!(plan.wake, std::slice::from_ref(&task), "mail that asks something does");
     assert_eq!(book.message(&notice.id).unwrap().state, Stage::Queued, "the notice waits for that wake");
 }
