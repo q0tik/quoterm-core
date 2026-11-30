@@ -14,6 +14,16 @@ fn routine(s: &Session, bot: &str, name: &str, text: &str) {
 }
 
 #[test]
+fn the_help_says_runs_go_to_the_routines_own_conversation_answered_by_reply() {
+    let s = Session::new();
+    let help = String::from_utf8(s.hc(&["routines", "--help"]).stdout).unwrap();
+    for rule in ["routines/<name>.md", "own conversation", "never direct", "hc mail reply <id>", "login on|off|status"]
+    {
+        assert!(help.contains(rule), "`{rule}` missing in:\n{help}");
+    }
+}
+
+#[test]
 fn routines_are_listed_from_the_bots_folders() {
     let s = Session::new();
     routine(&s, "cto", "weekly-audit", "---\nevery: weekly mon 10:00\nnotify: never\n---\nПроведи аудит.\n");

@@ -95,7 +95,9 @@ enum Cmd {
     /// Bots' routines: list them (--bot cto), or run one now.
     #[command(
         args_conflicts_with_subcommands = true,
-        override_usage = "hc routines [--bot <BOT>]\n       hc routines <COMMAND>"
+        override_usage = "hc routines [--bot <BOT>]
+       hc routines <COMMAND>",
+        after_help = routines::AFTER_HELP
     )]
     Routines {
         #[command(flatten)]

@@ -3,7 +3,8 @@
 /// Seconds east of UTC at `utc` (seconds since the epoch); 0 if the OS can't say.
 #[cfg(unix)]
 pub fn utc_offset_secs(utc: i64) -> i32 {
-    let time = utc as libc::time_t;
+    // time_t as localtime_r takes it (named, it is deprecated on musl).
+    let time = utc as _;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     if unsafe { libc::localtime_r(&time, &mut tm) }.is_null() {
         return 0;
