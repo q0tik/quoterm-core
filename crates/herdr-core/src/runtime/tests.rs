@@ -1,4 +1,5 @@
 use super::*;
+use crate::platform::Stream as UnixStream;
 use serde_json::{Value, json};
 
 #[tokio::test(start_paused = true)]
