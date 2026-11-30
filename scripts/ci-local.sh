@@ -28,7 +28,7 @@ fi
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export PATH="$CARGO_HOME/bin:$PATH"
 scratch=$(mktemp -d /var/tmp/hc-ci-local.XXXXXX)
-trap 'rm -rf "$scratch"' EXIT
+trap 'rm -rf "$scratch"' EXIT INT TERM
 mkdir -p "$scratch"/{config,state,cache,data,run}
 
 step() { # name, command...: logged, output appended to the log
@@ -76,8 +76,12 @@ if [ "$os" = macos ]; then
     done
     only+=(--lib --bins)
 fi
+# Needs the user's own keychain search list (security -d user), which the
+# scratch HOME doesn't have and the real one mustn't be changed for.
+skip=(--skip quoterms_own_certificate_is_taken_and_any_other_self_signed_one_refused)
+[ "$os" = macos ] && echo "=== test: skipping ${skip[1]} (rewrites the user's keychain search list)" | tee -a "$log"
 test_ok=true
-step test sandboxed cargo test --locked --no-fail-fast --target "$target" "${only[@]}" -- --test-threads "$threads" \
+step test sandboxed cargo test --locked --no-fail-fast --target "$target" "${only[@]}" -- --test-threads "$threads" "${skip[@]}" \
     || test_ok=false
 passed=$(sed -n 's/^test result: .* \([0-9][0-9]*\) passed; \([0-9][0-9]*\) failed.*/\1/p' "$log" | paste -sd+ - | bc)
 failed=$(sed -n 's/^test result: .* \([0-9][0-9]*\) passed; \([0-9][0-9]*\) failed.*/\2/p' "$log" | paste -sd+ - | bc)
