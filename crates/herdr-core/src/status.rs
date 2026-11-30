@@ -67,6 +67,10 @@ pub struct Change {
     pub turn_ended: bool,
     /// It just got stuck: blocked on the user or errored (wasn't that before).
     pub stuck: bool,
+    /// The word the turn ended on: "done" | "idle" | "clear" | "blocked" | "error" | "exit".
+    pub ended_on: Option<String>,
+    /// status_ms of the root record when it entered working, read before stamp().
+    pub turn_started_ms: Option<u64>,
 }
 
 fn working(t: &Terminal) -> bool {
@@ -123,6 +127,7 @@ pub fn apply(t: &mut Terminal, r: &StatusReport) -> Change {
         root_report: r.id.is_empty(),
         turn_ended: end_turn(t, was_working),
         stuck: stuck(t).is_some() && stuck(t) != was.as_deref(),
+        ..Default::default()
     }
 }
 

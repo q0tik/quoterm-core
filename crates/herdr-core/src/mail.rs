@@ -12,6 +12,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+pub use conv::{BOT, parse as parse_conversation};
+pub use live::Notify;
+
+mod conv;
 pub mod live;
 mod store;
 #[cfg(test)]
@@ -25,6 +29,9 @@ pub const CLI: &str = "hc";
 pub const OWNER: &str = "owner";
 /// Notices from the core itself (a bounce): they take no answer.
 pub const NOTICE: &str = "mail";
+/// The first line of a message typed again because a turn ended without answering it.
+pub const OWED_LINE: &str =
+    "You ended your turn without answering this. If you already did the work, only reply or ack it; don't do it again.";
 /// Longer text goes in a file; send its path.
 pub const MAX_TEXT: usize = 16 * 1024;
 
@@ -140,9 +147,30 @@ pub struct Message {
     /// its answer still owed until it is answered (or acked).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passed_on: Vec<String>,
+    /// When it was last put to typing (`delivering`), before its text and Enter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typing_ms: Option<u64>,
+    /// When a turn ended without an answer to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owed_ms: Option<u64>,
+    /// When it was typed again with `owed="1"` (by the core or `mail nudge`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nudged_ms: Option<u64>,
+    /// When it counted as forgotten: still unanswered 10 minutes or a turn after it was owed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgotten_ms: Option<u64>,
+    /// An answer marked for the owner's attention (`mail reply --attention`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub attention: bool,
+    /// The item it is about (items' own mail only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    /// How the owner hears its answer (a routine's launch): attention, always or never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<Notify>,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq, Default)]
 pub struct Thread {
     /// `th7`.
     pub id: String,
@@ -150,6 +178,28 @@ pub struct Thread {
     #[serde(default)]
     pub labels: BTreeMap<String, String>,
     pub created_ms: u64,
+    /// The bot whose conversation it is (`cto`); none for other threads.
+    #[serde(default)]
+    pub bot: Option<String>,
+    /// direct, task, routine or ask (a bot's conversation only).
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// The terminal leading the conversation now (`t21`), if any.
+    #[serde(default)]
+    pub terminal: Option<String>,
+    /// Every terminal that ever led it, the current one too.
+    #[serde(default)]
+    pub terminals: Vec<String>,
+    /// The item a task conversation is about (`i13`).
+    #[serde(default)]
+    pub item: Option<String>,
+    /// The routine a routine conversation runs.
+    #[serde(default)]
+    pub routine: Option<String>,
+    /// How its agent continues (OSC 7577), kept while it sleeps; never listed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub resume: Option<String>,
 }
 
 /// Records to write, then apply: nothing changes unless the journal took it.
@@ -337,6 +387,13 @@ impl Book {
             why: None,
             into: None,
             passed_on: Vec::new(),
+            typing_ms: None,
+            owed_ms: None,
+            nudged_ms: None,
+            forgotten_ms: None,
+            attention: false,
+            item: None,
+            notify: None,
         }
     }
 
@@ -382,10 +439,7 @@ impl Book {
         let mut change = Change::default();
         let mut thread = match joined {
             Some(t) => t,
-            None => {
-                let n = self.threads.keys().next_back().copied().unwrap_or(0).max(self.used.1) + 1;
-                Thread { id: format!("th{n}"), labels: BTreeMap::new(), created_ms: now }
-            }
+            None => self.new_thread(&change, now),
         };
         let fresh = self.thread(&thread.id).is_none();
         if fresh || !s.labels.is_empty() {
@@ -423,6 +477,7 @@ impl Book {
         id: Option<&str>,
         text: &str,
         again: bool,
+        attention: bool,
         now: u64,
     ) -> Result<(Message, bool, Change), RpcError> {
         let text = &clean(text)?;
@@ -466,6 +521,20 @@ impl Book {
         let mut change = Change::default();
         let mut answer = self.new_message(&change, caller, &asked.from, &asked.thread, text, now);
         answer.in_reply_to = Some(asked.id.clone());
+        answer.attention = attention;
+        // A routine's result reaches the owner read unless it asks for attention (or its
+        // `notify` says): no notice, no badge.
+        let routine = self.thread(&asked.thread).is_some_and(|t| t.kind.as_deref() == Some("routine"));
+        let notify = asked.notify.or(routine.then_some(Notify::Attention));
+        let read = match notify {
+            Some(Notify::Never) => true,
+            Some(Notify::Attention) => !attention,
+            Some(Notify::Always) | None => false,
+        };
+        if answer.to == OWNER && read {
+            answer.state = Stage::Read;
+            answer.read_ms = Some(now);
+        }
         let mut asked = asked.clone();
         asked.state = Stage::Answered;
         asked.read_ms.get_or_insert(now);
@@ -524,7 +593,12 @@ impl Book {
             .cloned()
             .collect();
         let ids: HashSet<&str> = messages.iter().map(|m| m.thread.as_str()).collect();
-        let threads = self.threads.values().filter(|t| ids.contains(t.id.as_str())).cloned().collect();
+        let threads = self
+            .threads
+            .values()
+            .filter(|t| ids.contains(t.id.as_str()))
+            .map(|t| Thread { resume: None, ..t.clone() })
+            .collect();
         (messages, threads)
     }
 
@@ -567,6 +641,7 @@ impl Book {
             match (t.not_ready, t.program) {
                 (None, Some(program)) => {
                     m.state = Stage::Delivering;
+                    m.typing_ms = Some(now);
                     m.attempts += 1;
                     m.why = None;
                     plan.change.messages.push(m.clone());
@@ -634,6 +709,10 @@ fn set_labels(labels: &mut BTreeMap<String, String>, set: &BTreeMap<String, Stri
 pub fn envelope(m: &Message, from: &str) -> String {
     let again = if m.attempts > 1 { format!(" again=\"{}\"", m.attempts) } else { String::new() };
     let re = m.in_reply_to.as_ref().map(|r| format!(" re=\"{r}\"")).unwrap_or_default();
+    // Typed again because its turn ended unanswered: owed instead of again.
+    let owed = m.nudged_ms.is_some() && m.forgotten_ms.is_none();
+    let again = if owed { String::new() } else { again };
+    let owed = if owed { " owed=\"1\"" } else { "" };
     let how = if m.from == NOTICE {
         format!("ack=\"{CLI} mail ack {}\"", m.id)
     } else {
@@ -642,5 +721,6 @@ pub fn envelope(m: &Message, from: &str) -> String {
     // The text can't open or close a tag of ours, so it can't pose as another message.
     let text =
         m.text.replace(&format!("<{CLI}"), &format!("&lt;{CLI}")).replace(&format!("</{CLI}"), &format!("&lt;/{CLI}"));
-    format!("<{CLI} mail=\"{}\" from=\"{from}\" thread=\"{}\"{re}{again} {how}>{text}</{CLI}>", m.id, m.thread)
+    let text = if owed.is_empty() { text } else { format!("{OWED_LINE}\n{text}") };
+    format!("<{CLI} mail=\"{}\" from=\"{from}\" thread=\"{}\"{re}{again}{owed} {how}>{text}</{CLI}>", m.id, m.thread)
 }

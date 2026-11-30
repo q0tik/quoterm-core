@@ -8,7 +8,7 @@ fn send(book: &mut Book, from: &str, to: &str, text: &str, within: Option<&str>)
 }
 
 fn reply(book: &mut Book, caller: &str, id: Option<&str>, text: &str) -> (Message, bool) {
-    let (m, dup, change) = book.reply(caller, id, text, false, 2).unwrap();
+    let (m, dup, change) = book.reply(caller, id, text, false, false, 2).unwrap();
     book.apply(change);
     (m, dup)
 }
@@ -75,18 +75,18 @@ fn a_second_reply_is_the_first_one_unless_again() {
     let (second, dup) = reply(&mut book, "t1", Some(&q.id), "two");
     assert!(dup);
     assert_eq!(second, first);
-    let (_, dup, change) = book.reply("t1", Some(&q.id), "two", true, 2).unwrap();
+    let (_, dup, change) = book.reply("t1", Some(&q.id), "two", true, false, 2).unwrap();
     assert!(!dup && !change.is_empty());
 }
 
 #[test]
 fn reply_without_an_id_needs_exactly_one_open_message_and_only_your_own() {
     let mut book = Book::default();
-    assert_eq!(book.reply("t1", None, "x", false, 2).unwrap_err().kind, "not_found");
+    assert_eq!(book.reply("t1", None, "x", false, false, 2).unwrap_err().kind, "not_found");
     send(&mut book, OWNER, "t1", "q", None);
     send(&mut book, OWNER, "t1", "q2", None);
     // Not typed into it yet: it owes nothing, so there is nothing to guess.
-    assert_eq!(book.reply("t1", None, "x", false, 2).unwrap_err().kind, "not_found");
+    assert_eq!(book.reply("t1", None, "x", false, false, 2).unwrap_err().kind, "not_found");
     deliver(&mut book, "m1");
     plan(&mut book, &[seen(1, 1, true)]);
     assert_eq!(state(&book, "m2"), Stage::Delivering);
@@ -94,17 +94,17 @@ fn reply_without_an_id_needs_exactly_one_open_message_and_only_your_own() {
     let q = send(&mut book, OWNER, "t1", "q3", None);
     deliver(&mut book, "m2");
     deliver(&mut book, &q.id);
-    let err = book.reply("t1", None, "x", false, 2).unwrap_err();
+    let err = book.reply("t1", None, "x", false, false, 2).unwrap_err();
     assert_eq!(err.kind, "ambiguous");
     assert!(err.hint.contains("hc mail reply m2"), "{}", err.hint);
-    assert_eq!(book.reply("t2", Some(&q.id), "x", false, 2).unwrap_err().kind, "not_yours");
+    assert_eq!(book.reply("t2", Some(&q.id), "x", false, false, 2).unwrap_err().kind, "not_yours");
     let (_, change) = book.ack("t1", &["m2".into()], 2).unwrap();
     book.apply(change);
     assert_eq!(reply(&mut book, "t1", None, "x").0.in_reply_to, Some(q.id), "acked mail needs no answer");
     // `reply m42` meant as an id, its answer lost: refused, never sent as the text "m42".
     let q4 = send(&mut book, OWNER, "t1", "q4", None);
     deliver(&mut book, &q4.id);
-    let err = book.reply("t1", None, &format!(" {} ", q4.id), false, 2).unwrap_err();
+    let err = book.reply("t1", None, &format!(" {} ", q4.id), false, false, 2).unwrap_err();
     assert_eq!(err.kind, "invalid_params");
     assert!(err.message.contains("looks like a message id"), "{}", err.message);
 }
@@ -221,7 +221,7 @@ fn mail_for_a_terminal_that_is_gone_bounces_and_its_sender_hears_once() {
     let notice = book.message("m2").unwrap();
     assert_eq!((notice.from.as_str(), notice.to.as_str(), notice.thread.as_str()), (NOTICE, "t2", "th1"));
     assert!(envelope(notice, NOTICE).contains("ack=\"hc mail ack m2\""));
-    assert_eq!(book.reply("t2", Some("m2"), "x", false, 2).unwrap_err().kind, "invalid_params");
+    assert_eq!(book.reply("t2", Some("m2"), "x", false, false, 2).unwrap_err().kind, "invalid_params");
     // The sender is gone too: its notice bounces without another notice.
     plan(&mut book, &[]);
     assert_eq!(state(&book, "m2"), Stage::Bounced);
@@ -243,7 +243,7 @@ fn the_journal_replays_to_the_same_book_and_survives_a_torn_last_line() {
         journal.append(&change).unwrap();
         book.apply(change);
     }
-    let (_, _, change) = book.reply("t1", Some("m1"), "answer", false, 2).unwrap();
+    let (_, _, change) = book.reply("t1", Some("m1"), "answer", false, false, 2).unwrap();
     journal.append(&change).unwrap();
     book.apply(change);
     drop(journal);
@@ -374,7 +374,7 @@ fn another_agent_reporting_in_the_same_shell_takes_mail_back_though_the_shell_ne
     let next = Seen { program: Some(Program { front: 77, ..typed[0].2 }), ..seen(1, 10, true) };
     plan(&mut book, &[next]);
     assert_eq!(state(&book, "m1"), Stage::Queued);
-    assert_eq!(book.reply("t1", None, "an answer", false, 5).unwrap_err().kind, "not_found", "it never saw m1");
+    assert_eq!(book.reply("t1", None, "an answer", false, false, 5).unwrap_err().kind, "not_found", "it never saw m1");
     let next = Seen { program: Some(Program { front: 77, ..typed[0].2 }), ..seen(1, 10, true) };
     let again = plan(&mut book, &[next]);
     assert_eq!((again[0].1.attempts, again[0].2.front), (2, 77));

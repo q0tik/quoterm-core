@@ -29,15 +29,19 @@ pub const FINISHED_LINES: usize = 1000;
 /// Terminal identity variables replaced by the core's defaults unless explicitly overridden.
 pub const IDENTITY_VARS: &[&str] = &["TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "COLORTERM"];
 
+mod bots;
 mod doc;
 mod mail;
 mod put;
+mod routines;
 mod run;
 mod types;
+use bots::*;
 use doc::*;
 use mail::*;
 use put::*;
 pub use put::{begin_read, forget_puts};
+use routines::*;
 mod waiting;
 use run::*;
 pub(crate) use run::{child_env, not_stopping, tail, terminal_env, terminal_identity};
@@ -159,20 +163,44 @@ methods! { Ctx<'_>;
         "Snapshot of matching terminals, then every matching fact change in order (created, lost, restarted, keep, finished, removed, status, turn, title, labels, size, doc; mail for subscribers that select nothing) as `event` notifications, `heartbeat` every 15 s, and `missed` + fresh snapshot for a subscriber that fell behind. Document-only subscriptions receive empty terminal snapshots.",
         errors ["not_found", "machine_unknown"];
     "mail.send" => mail_send, crate::mail::types::MailSendParams => crate::mail::Message,
-        "Send a message to an agent (a live terminal here) or `owner`, in a new thread or `in` one. Kept on disk before this returns; typed into the agent once it reports status, is not blocked and no shell is in front; again into the next agent if it restarts, or another starts in its terminal, before reading. The caller is its terminal's agent; outside every terminal, the owner. A message to a terminal that goes away bounces, and its sender is told.",
-        errors ["invalid_params", "not_found", "finished", "machine_unknown", "unanswered", "not_an_agent", "internal"];
+        "Send a message to an agent (a live terminal here), a bot's conversation (`bot:cto#th12`; the owner may write `bot:cto` for its direct one) or `owner`, in a new thread or `in` one; without `in`, a conversation's own thread. Mail to a terminal that leads or led a bot's conversation goes to that conversation. Kept on disk before this returns; typed into the agent once it reports status, is not blocked and no shell is in front; again into the next agent if it restarts, or another starts in its terminal, before reading. The caller is its terminal's agent (its conversation's address in a bot's terminal); outside every terminal, the owner. A message to a terminal that goes away bounces, and its sender is told. Refused, with nothing kept: an agent to `bot:<id>` without `in` or `new` (no_conversation), anyone but the owner into or out of a direct conversation (direct_owner_only), a task, routine or ask conversation to the owner with `new` (own_conversation).",
+        errors ["invalid_params", "not_found", "finished", "machine_unknown", "unanswered", "not_an_agent", "no_conversation", "direct_owner_only", "own_conversation", "internal"];
     "mail.reply" => mail_reply, crate::mail::types::MailReplyParams => crate::mail::types::MailReplyResult,
-        "Answer a message (or the one waiting for your answer): to its sender, in its thread. A second answer returns the first (duplicate) unless `again`.",
-        errors ["invalid_params", "not_found", "ambiguous", "not_yours", "not_an_agent", "internal"];
+        "Answer a message (or the one waiting for your answer): to its sender, in its thread. A second answer returns the first (duplicate) unless `again`. In a routine's conversation the answer reaches the owner read unless `attention`.",
+        errors ["invalid_params", "not_found", "ambiguous", "not_yours", "not_an_agent", "direct_owner_only", "internal"];
     "mail.ack" => mail_ack, crate::mail::types::MailAckParams => crate::mail::types::MailMessagesResult,
-        "Mark messages sent to you read when they need no answer.",
-        errors ["not_found", "not_yours", "not_an_agent", "internal"];
+        "Mark messages sent to you read when they need no answer; the owner may do it `for` a mailbox (`bot:cto#th12`).",
+        errors ["not_found", "not_yours", "not_an_agent", "owner_only", "internal"];
     "mail.list" => mail_list, crate::mail::types::MailListParams => crate::mail::types::MailListResult,
-        "Messages with their state (queued, delivering, delivered, read, answered, bounced), oldest first, and their threads: the caller's by default, or a mailbox, thread, message, label or all.",
+        "Messages with their state (queued, delivering, delivered, read, answered, bounced), oldest first, and their threads: the caller's by default, or a mailbox, thread, conversation (`bot:cto#th12`: its thread, and mail to or from it), message, label or all.",
         errors ["invalid_params", "not_found", "machine_unknown", "not_an_agent"];
     "mail.label" => mail_label, crate::mail::types::MailLabelParams => crate::mail::Thread,
-        "Set or remove a thread's labels (free-form `key=value`, such as `card=12`, never interpreted).",
-        errors ["not_found", "internal"];
+        "Set or remove a thread's labels (free-form `key=value`, such as `card=12`, never interpreted; bot, conv, kind, item, routine, from and archived are the core's).",
+        errors ["not_found", "reserved_label", "internal"];
+    "mail.nudge" => mail_nudge, crate::mail::types::MailNudgeParams => crate::mail::Message,
+        "The owner asks again: an unanswered message is typed into its recipient once more, marked owed.",
+        errors ["not_found", "owner_only", "invalid_params", "internal"];
+    "mail.digest" => mail_digest, Empty => crate::owed::Digest,
+        "What has waited for the owner more than a day, by bot: their unread mail to the owner, messages they forgot to answer, items that need the owner.",
+        errors [];
+    "bots.list" => bots_list, Empty => crate::bots::types::BotsResult,
+        "Bots (folders under bots/ beside templates) with their conversations, live counts and owed answers.",
+        errors [];
+    "bots.show" => bots_show, crate::bots::types::BotParams => crate::bots::types::BotView,
+        "One bot, with its routines.",
+        errors ["not_found"];
+    "bots.wake" => bots_wake, crate::bots::types::ConversationParams => crate::bots::types::ConversationView,
+        "Wake a bot's conversation: its terminal starts (continuing where it can) unless it is live.",
+        errors ["not_found", "invalid_params", "spawn_failed", "unavailable"];
+    "bots.restart" => bots_restart, crate::bots::types::ConversationParams => crate::bots::types::ConversationView,
+        "Restart a bot's conversation with a fresh agent; a direct one starts a new thread and the old one is archived.",
+        errors ["not_found", "invalid_params", "spawn_failed", "unavailable"];
+    "routines.list" => routines_list, crate::routines::RoutinesListParams => crate::routines::RoutineList,
+        "Bots' routines with their schedule, next run and last run.",
+        errors [];
+    "routines.run" => routines_run, crate::routines::RoutineRunParams => crate::routines::RoutineRun,
+        "Run a routine now (`cto/weekly-audit`): its launch message into the routine's conversation.",
+        errors ["not_found", "invalid_params", "internal"];
     "machine.add" => machine_add, MachineAddParams => crate::machines::Machine,
         "Add another machine: dial it over ssh, check that hc answers there, and keep it under a name.",
         errors ["invalid_params", "name_taken", "already_added", "unreachable", "hc_missing", "incompatible"];

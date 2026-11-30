@@ -15,6 +15,10 @@ pub(super) enum MailCmd {
     Ls(MailListParams),
     /// Set a conversation's labels (card=12; key= removes).
     Label(MailLabelParams),
+    /// The owner asks again: type an unanswered message into its agent once more.
+    Nudge(MailNudgeParams),
+    /// What has waited for the owner more than a day, by bot.
+    Digest,
 }
 
 /// One message as a line: id, thread, who to whom, state, the start of its text.
@@ -65,6 +69,27 @@ pub(super) fn mail(action: MailCmd, call: impl Fn(&str, Value) -> Result<Value, 
             let r = call("mail.list", to(&p))?;
             let lines: Vec<String> = r["messages"].as_array().into_iter().flatten().map(line).collect();
             let human = if lines.is_empty() { "no messages".into() } else { lines.join("\n") };
+            Out { human, json: r }
+        }
+        MailCmd::Nudge(mut p) => {
+            p.caller = Some(caller());
+            let r = call("mail.nudge", to(&p))?;
+            Out { human: format!("nudged {}", line(&r)), json: r }
+        }
+        MailCmd::Digest => {
+            let r = call("mail.digest", json!({}))?;
+            let lines: Vec<String> = r["bots"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|b| {
+                    let n = |k: &str| b[k].as_array().map_or(0, Vec::len);
+                    let bot = b["bot"].as_str().unwrap_or("?");
+                    let (unread, forgotten, needs) = (n("to_owner_unread"), n("forgotten"), n("needs_you"));
+                    format!("{bot}: {unread} unread, {forgotten} forgotten, {needs} need you")
+                })
+                .collect();
+            let human = if lines.is_empty() { "nothing waits for you".into() } else { lines.join("\n") };
             Out { human, json: r }
         }
         MailCmd::Label(p) => {

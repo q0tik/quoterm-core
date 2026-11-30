@@ -72,7 +72,8 @@ pub(super) async fn mail_send(core: Ctx<'_>, p: MailSendParams) -> Result<Messag
 pub(super) async fn mail_reply(core: Ctx<'_>, p: MailReplyParams) -> Result<MailReplyResult, RpcError> {
     let caller = mailbox_of(core, p.caller.as_deref())?;
     core.mail.change(core, |book| {
-        let (message, duplicate, change) = book.reply(&caller, p.id.as_deref(), &p.text, p.again, now_ms())?;
+        let (message, duplicate, change) =
+            book.reply(&caller, p.id.as_deref(), &p.text, p.again, p.attention, now_ms())?;
         Ok((MailReplyResult { duplicate, message }, change))
     })
 }
@@ -96,4 +97,13 @@ pub(super) async fn mail_list(core: Ctx<'_>, p: MailListParams) -> Result<MailLi
 
 pub(super) async fn mail_label(core: Ctx<'_>, p: MailLabelParams) -> Result<Thread, RpcError> {
     core.mail.change(core, |book| book.label(&p.thread, &labels(&p.labels)))
+}
+
+pub(super) async fn mail_nudge(core: Ctx<'_>, p: MailNudgeParams) -> Result<Message, RpcError> {
+    let _ = (core, p.caller);
+    Err(RpcError::new("not_found", format!("no message {:?}", p.id), ""))
+}
+
+pub(super) async fn mail_digest(core: Ctx<'_>, _: Empty) -> Result<crate::owed::Digest, RpcError> {
+    Ok(core.mail.read(|book| crate::owed::digest(book, now_ms())))
 }

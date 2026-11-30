@@ -2,10 +2,12 @@
 //! journal under it, events, and the delivery loop that types mail into
 //! agents' terminals with the same paste + Enter as `send`.
 use super::store::Journal;
-use super::{Book, Change, Message, NOTICE, Owner, Program, Seen, envelope};
+use super::{Book, Change, Message, NOTICE, Owner, Program, Seen, Thread, envelope};
 use crate::rpc::RpcError;
 use crate::runtime::{Core, now_ms};
 use crate::terminals::Terminal;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::io::{self, Write};
@@ -54,7 +56,12 @@ impl Mail {
         }
         let mut st = core.lock();
         for m in &change.messages {
-            let data = json!({"id": m.id, "thread": m.thread, "from": m.from, "to": m.to, "state": m.state});
+            let mut data = json!({"id": m.id, "thread": m.thread, "from": m.from, "to": m.to, "state": m.state});
+            for (key, at) in [("owed_ms", m.owed_ms), ("nudged_ms", m.nudged_ms), ("forgotten_ms", m.forgotten_ms)] {
+                if let Some(at) = at {
+                    data[key] = at.into();
+                }
+            }
             core.mail_event(&mut st, data);
         }
         drop(st);
@@ -94,9 +101,77 @@ pub async fn deliver(core: Arc<Core>) {
 /// (kept in the terminal's record as its `reporter`, across core restarts).
 fn noticed(core: &Arc<Core>, event: &Value) {
     let Some(id) = event["terminal"].as_str().and_then(crate::terminals::parse_id) else { return };
+    if event["type"] == "turn" {
+        turn_ended(core, id, &event["data"]);
+    }
     if let Some("status" | "created" | "restarted") = event["type"].as_str() {
         drop(tokio::spawn(ask_owner(core.clone(), id)));
     }
+}
+
+/// A turn ended: what it owes is decided in the delivery loop, with no lock held
+/// (the core's lock is never held while the book's is taken).
+fn turn_ended(core: &Arc<Core>, id: u32, data: &Value) {
+    let Some(ended_on) = data["ended_on"].as_str() else { return };
+    let terminal = crate::terminals::address(id);
+    let address = core.mail.read(|book| book.conversation_of(&terminal)).unwrap_or(terminal);
+    let end = crate::owed::TurnEnd {
+        terminal: id,
+        address,
+        ended_on: ended_on.into(),
+        started_ms: data["started_ms"].as_u64(),
+        ended_ms: data["ended_ms"].as_u64().unwrap_or_else(now_ms),
+    };
+    crate::owed::on_turn_end(core, end);
+}
+
+/// How the owner hears an answer to a routine's launch (its `notify`).
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Notify {
+    /// Unread only when it asks for attention (`mail reply --attention`).
+    #[default]
+    Attention,
+    /// Always unread.
+    Always,
+    /// Always read.
+    Never,
+}
+
+/// What a new conversation of a bot is: its thread's fields and labels are set from it.
+#[derive(Clone, Debug, Default)]
+pub struct ThreadRoute {
+    pub bot: String,
+    /// direct, task, routine or ask.
+    pub kind: String,
+    pub item: Option<String>,
+    pub routine: Option<String>,
+    /// Who asked (`ask`): `bot:qa#th4`.
+    pub from: Option<String>,
+}
+
+/// Opens a bot's conversation: a new thread with its route (for the bots' runtime and routines).
+pub fn open_thread(core: &Arc<Core>, route: ThreadRoute) -> Result<Thread, RpcError> {
+    core.mail.change(core, |book| Ok(book.open(&route, now_ms())))
+}
+
+/// Mail from the owner to `to` in `thread` (a routine's launch); `notify` says how the
+/// owner hears its answer.
+pub fn send_as_owner(
+    core: &Arc<Core>,
+    to: &str,
+    thread: &str,
+    text: &str,
+    notify: Notify,
+) -> Result<Message, RpcError> {
+    let send =
+        super::Send { from: super::OWNER, to, text, within: Some(thread), labels: Default::default(), new: false };
+    core.mail.change(core, |book| {
+        let (mut message, mut change) = book.send(send, now_ms())?;
+        message.notify = Some(notify);
+        change.messages.iter_mut().filter(|m| m.id == message.id).for_each(|m| m.notify = Some(notify));
+        Ok((message, change))
+    })
 }
 
 async fn ask_owner(core: Arc<Core>, id: u32) {
@@ -170,6 +245,8 @@ fn round(core: &Arc<Core>) {
         }
         seen
     };
+    let now = now_ms();
+    crate::owed::act(core, &core.mail.read(|book| crate::owed::tick(book, now)));
     let typing = lock(&core.mail.typing).clone();
     let planned = core.mail.change(core, |book| {
         let plan = book.plan(&seen, &typing, now_ms());

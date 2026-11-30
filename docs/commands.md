@@ -32,9 +32,11 @@ Talk to programs
   interrupt <t>               press the stop key, report what happened
   wait <t>                    wait until it stops working (--output X: until it prints X,
                               --children: your helpers). Use it instead of sleep.
-  mail send|reply|ack|ls|label
+  mail send|reply|ack|ls|label|nudge|digest
                               messages kept until read, answers back in their
                               conversation (--skill: Mail)
+  bots [show|wake|restart]    bots: a folder, a conversation per piece of work
+  routines [run]              bots' routines on a schedule
   put <t> <file>              send a file beside it, print where it landed
 
 No terminal
@@ -90,6 +92,71 @@ Options:
       --observe            Watch only: never type or resize
       --history <HISTORY>  Scrollback lines to show first (main screen only) [default: 0]
   -h, --help               Print help
+```
+
+## hc bots
+
+```text
+Bots: named agents with a folder, a conversation per piece of work, and routines
+
+Usage: hc bots [OPTIONS] [COMMAND]
+
+Commands:
+  show     One bot with its conversations and routines
+  wake     Wake a bot's conversation: hc bots wake cto th12
+  restart  Restart a bot's conversation with a fresh agent
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+```
+
+## hc bots restart
+
+```text
+Restart a bot's conversation with a fresh agent
+
+Usage: hc bots restart [OPTIONS] <BOT> <THREAD>
+
+Arguments:
+  <BOT>     The bot's id
+  <THREAD>  The conversation's thread (`th12`)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+```
+
+## hc bots show
+
+```text
+One bot with its conversations and routines
+
+Usage: hc bots show [OPTIONS] <BOT>
+
+Arguments:
+  <BOT>  The bot's id (its folder under bots/)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+```
+
+## hc bots wake
+
+```text
+Wake a bot's conversation: hc bots wake cto th12
+
+Usage: hc bots wake [OPTIONS] <BOT> <THREAD>
+
+Arguments:
+  <BOT>     The bot's id
+  <THREAD>  The conversation's thread (`th12`)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
 ```
 
 ## hc connect
@@ -445,12 +512,14 @@ Messages between agents and the owner, kept until read: send, reply, ack, ls, la
 Usage: hc mail [OPTIONS] <COMMAND>
 
 Commands:
-  send   Send a message to an agent (t7, a name) or `owner`; --in m42 joins its conversation (and reads your own m42)
-  reply  Answer a message: it goes to its sender, in its conversation
-  ack    Mark messages read that need no answer
-  ls     Messages with their state: yours, --mailbox owner, --thread th7, --label card=12, --all
-  label  Set a conversation's labels (card=12; key= removes)
-  help   Print this message or the help of the given subcommand(s)
+  send    Send a message to an agent (t7, a name) or `owner`; --in m42 joins its conversation (and reads your own m42)
+  reply   Answer a message: it goes to its sender, in its conversation
+  ack     Mark messages read that need no answer
+  ls      Messages with their state: yours, --mailbox owner, --thread th7, --label card=12, --all
+  label   Set a conversation's labels (card=12; key= removes)
+  nudge   The owner asks again: type an unanswered message into its agent once more
+  digest  What has waited for the owner more than a day, by bot
+  help    Print this message or the help of the given subcommand(s)
 
 Options:
       --json  JSON output even in a terminal
@@ -466,6 +535,19 @@ Usage: hc mail ack [OPTIONS] <ID>...
 
 Arguments:
   <ID>...  Messages read that need no answer (`m42`)
+
+Options:
+      --for <MAILBOX>  The owner only: ack for this mailbox (`bot:cto#th12`), when its answer is not needed
+      --json           JSON output even in a terminal
+  -h, --help           Print help
+```
+
+## hc mail digest
+
+```text
+What has waited for the owner more than a day, by bot
+
+Usage: hc mail digest [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
@@ -496,14 +578,30 @@ Messages with their state: yours, --mailbox owner, --thread th7, --label card=12
 Usage: hc mail ls [OPTIONS]
 
 Options:
-      --json               JSON output even in a terminal
-      --mailbox <MAILBOX>  Whose mail (to or from them): `owner`, `t7` or a name. Default: yours
-      --thread <THREAD>    One conversation (`th7`)
-      --id <ID>            One message (`m42`)
-      --label <K=V>        Threads with these labels (`card=12`)
-      --state <STATE>      Only these states (queued, delivering, delivered, read, answered, bounced)
-      --all                Every mailbox
-  -h, --help               Print help
+      --json                         JSON output even in a terminal
+      --mailbox <MAILBOX>            Whose mail (to or from them): `owner`, `t7` or a name. Default: yours
+      --thread <THREAD>              One conversation (`th7`)
+      --conversation <CONVERSATION>  A bot's conversation (`bot:cto#th12`): its thread, and mail to or from it elsewhere
+      --id <ID>                      One message (`m42`)
+      --label <K=V>                  Threads with these labels (`card=12`)
+      --state <STATE>                Only these states (queued, delivering, delivered, read, answered, bounced)
+      --all                          Every mailbox
+  -h, --help                         Print help
+```
+
+## hc mail nudge
+
+```text
+The owner asks again: type an unanswered message into its agent once more
+
+Usage: hc mail nudge [OPTIONS] <ID>
+
+Arguments:
+  <ID>  The message to type again (`m42`)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
 ```
 
 ## hc mail reply
@@ -517,9 +615,10 @@ Arguments:
   <[ID] TEXT>...  [ID] TEXT, as typed
 
 Options:
-      --again  Answer again although you already answered it
-      --json   JSON output even in a terminal
-  -h, --help   Print help
+      --again      Answer again although you already answered it
+      --json       JSON output even in a terminal
+      --attention  The owner should see this one (a routine's answer otherwise reaches them read)
+  -h, --help       Print help
 ```
 
 ## hc mail send
@@ -530,14 +629,14 @@ Send a message to an agent (t7, a name) or `owner`; --in m42 joins its conversat
 Usage: hc mail send [OPTIONS] <TO> <TEXT>
 
 Arguments:
-  <TO>    Who gets it: an agent's terminal (`t7` or a name) or `owner`
+  <TO>    Who gets it: an agent's terminal (`t7` or a name), a bot's conversation (`bot:cto#th12`; the owner may write `bot:cto` for its direct one) or `owner`
   <TEXT>  The message (at most 16 KiB; longer goes in a file)
 
 Options:
-      --in <ID>      Join a conversation: a message (`m42`) or thread (`th7`); without it a new thread starts. A message of yours passed on this way counts as read (its answer is still owed)
+      --in <ID>      Join a conversation: a message (`m42`) or thread (`th7`); without it, the conversation's own thread (yours or the recipient's, in a bot's), else a new one. A message of yours passed on this way counts as read (its answer is still owed)
       --json         JSON output even in a terminal
       --label <K=V>  Thread labels, key=value (`card=12`)
-      --new          A new conversation although the owner waits for your answer
+      --new          A new conversation: although the owner waits for your answer, or a new ask to a bot (`bot:cto`)
   -h, --help         Print help
 ```
 
@@ -582,6 +681,39 @@ Usage: hc rm [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+```
+
+## hc routines
+
+```text
+Bots' routines: list them (--bot cto), or run one now
+
+Usage: hc routines [OPTIONS]
+       herdr-core routines <COMMAND>
+
+Commands:
+  run   Run a routine now: hc routines run cto/weekly-audit
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --bot <BOT>  One bot's routines (`cto`)
+      --json       JSON output even in a terminal
+  -h, --help       Print help
+```
+
+## hc routines run
+
+```text
+Run a routine now: hc routines run cto/weekly-audit
+
+Usage: hc routines run [OPTIONS] <ROUTINE>
+
+Arguments:
+  <ROUTINE>  `bot/name` (`cto/weekly-audit`)
 
 Options:
       --json  JSON output even in a terminal
