@@ -399,7 +399,7 @@
             "type": "array"
           },
           "needs_you": {
-            "description": "Its items waiting for the owner (empty until items are in).",
+            "description": "Its items that have needed the owner (needs-you) for more than a day.",
             "items": {
               "type": "string"
             },

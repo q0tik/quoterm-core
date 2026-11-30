@@ -172,7 +172,7 @@ pub struct DigestBot {
     pub to_owner_unread: Vec<String>,
     /// Mail it forgot to answer, still unanswered.
     pub forgotten: Vec<String>,
-    /// Its items waiting for the owner (empty until items are in).
+    /// Its items that have needed the owner (needs-you) for more than a day.
     pub needs_you: Vec<String>,
 }
 
