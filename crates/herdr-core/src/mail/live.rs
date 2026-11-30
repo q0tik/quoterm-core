@@ -249,11 +249,20 @@ fn round(core: &Arc<Core>) {
     crate::owed::act(core, &core.mail.read(|book| crate::owed::tick(book, now)));
     let typing = lock(&core.mail.typing).clone();
     let planned = core.mail.change(core, |book| {
-        let plan = book.plan(&seen, &typing, now_ms());
-        Ok((plan.to_type, plan.change))
+        // Under the book's lock, then the core's (never the other way round).
+        let st = core.lock();
+        let (known, why) = (|bot: &str| crate::bots::known(&st, bot), |c: &str| crate::bots::why(&st, c));
+        let plan = book.plan(&seen, &typing, &super::Bots { known: &known, why: &why }, now_ms());
+        drop(st);
+        Ok(((plan.to_type, plan.wake), plan.change))
     });
     let to_type = match planned {
-        Ok(to_type) => to_type,
+        Ok((to_type, wake)) => {
+            for conversation in wake {
+                crate::bots::want(core, &conversation);
+            }
+            to_type
+        }
         Err(e) => {
             let _ = writeln!(io::stderr(), "core: mail delivery: {}", e.message);
             return;
@@ -273,6 +282,19 @@ async fn type_one(core: Arc<Core>, id: u32, message: Message, program: Program) 
     };
     let from = sender.as_ref().map_or(message.from.clone(), |(who, _)| who.clone());
     let typing = async {
+        // Mail to a bot's conversation goes only into the terminal its thread names now.
+        let address = crate::terminals::address(id);
+        let lead = crate::mail::parse_conversation(&message.to)
+            .map(|_| core.mail.read(|b| b.terminal_of(&message.to).map(String::from)));
+        if let Some(lead) = lead.filter(|lead| lead.as_deref() != Some(address.as_str())) {
+            let why = format!(
+                "misrouted: {} is led by {}, not {address}",
+                message.to,
+                lead.as_deref().unwrap_or("no terminal")
+            );
+            let _ = writeln!(io::stderr(), "core: mail {} {why}", message.id);
+            return Err(RpcError::new("unavailable", why, ""));
+        }
         if !in_front(&core, id, program).await {
             return Err(RpcError::new("unavailable", "its agent is not in front", ""));
         }

@@ -30,7 +30,7 @@ fn seen(id: u32, pid: u32, ready: bool) -> Seen {
 }
 
 fn plan(book: &mut Book, terminals: &[Seen]) -> Vec<(u32, Message, Program)> {
-    let plan = book.plan(terminals, &HashSet::new(), 3);
+    let plan = book.plan(terminals, &HashSet::new(), &Bots::NONE, 3);
     book.apply(plan.change);
     plan.to_type
 }
@@ -169,7 +169,7 @@ fn delivery_waits_for_a_ready_agent_and_types_one_message_at_a_time() {
     let typed = plan(&mut book, &[seen(1, 10, true)]);
     assert_eq!(typed.len(), 1);
     assert_eq!((typed[0].1.id.as_str(), typed[0].1.attempts), ("m1", 1));
-    let busy = book.plan(&[seen(1, 10, true)], &HashSet::from([1]), 3);
+    let busy = book.plan(&[seen(1, 10, true)], &HashSet::from([1]), &Bots::NONE, 3);
     assert!(busy.to_type.is_empty(), "never two at once into one terminal");
     book.apply(book.typed("m1", typed[0].2, 4));
     assert_eq!(state(&book, "m1"), Stage::Delivered);

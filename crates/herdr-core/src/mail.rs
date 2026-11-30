@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-pub use conv::{BOT, parse as parse_conversation};
+pub use conv::{BOT, REFUSALS, RESERVED, Route, Routed, parse as parse_conversation, reserved};
 pub use live::Notify;
 
 mod conv;
@@ -290,6 +290,20 @@ pub struct Plan {
     pub change: Change,
     /// (terminal, message as marked delivering, the program it goes into).
     pub to_type: Vec<(u32, Message, Program)>,
+    /// Bots' conversations with mail waiting and no live terminal: to wake.
+    pub wake: Vec<String>,
+}
+
+/// What delivery needs to know of bots, read from the core's state.
+pub struct Bots<'a> {
+    pub known: &'a dyn Fn(&str) -> bool,
+    /// Why mail to a conversation waits (`waking`, `bot_busy`, `paused`), if the runtime said.
+    pub why: &'a dyn Fn(&str) -> Option<&'static str>,
+}
+
+impl Bots<'_> {
+    /// No bots at all.
+    pub const NONE: Bots<'static> = Bots { known: &|_| false, why: &|_| None };
 }
 
 pub struct Send<'a> {
@@ -308,6 +322,8 @@ pub struct Filter {
     pub id: Option<String>,
     pub mailbox: Option<String>,
     pub thread: Option<String>,
+    /// A bot's conversation (`bot:cto#th12`): its thread, and mail to or from it.
+    pub conversation: Option<String>,
     pub labels: BTreeMap<String, String>,
     pub states: Vec<String>,
 }
@@ -414,6 +430,11 @@ impl Book {
     }
 
     pub fn send(&self, s: Send, now: u64) -> Result<(Message, Change), RpcError> {
+        self.send_in(s, None, now)
+    }
+
+    /// Sends, starting `open` (a bot's new conversation) when it joins no thread.
+    pub fn send_in(&self, s: Send, open: Option<Thread>, now: u64) -> Result<(Message, Change), RpcError> {
         if s.from == s.to {
             return Err(RpcError::invalid_params("mail to yourself goes nowhere"));
         }
@@ -437,9 +458,10 @@ impl Book {
             }
         }
         let mut change = Change::default();
-        let mut thread = match joined {
-            Some(t) => t,
-            None => self.new_thread(&change, now),
+        let mut thread = match (joined, open) {
+            (Some(t), _) => t,
+            (None, Some(t)) => t,
+            (None, None) => self.new_thread(&change, now),
         };
         let fresh = self.thread(&thread.id).is_none();
         if fresh || !s.labels.is_empty() {
@@ -509,6 +531,9 @@ impl Book {
                 "answer the messages sent to you",
             ));
         }
+        let thread = self.thread(&asked.thread);
+        let back = Route { from: caller, to: &asked.from, to_live: true, within: None, new: false };
+        self.guard(&back, caller, &asked.from, thread)?;
         if asked.from == NOTICE {
             return Err(RpcError::invalid_params(format!(
                 "{} is a notice from the core: nothing to answer ({CLI} mail ack {})",
@@ -585,6 +610,11 @@ impl Book {
             .filter(|m| f.id.as_ref().is_none_or(|id| &m.id == id))
             .filter(|m| f.mailbox.as_ref().is_none_or(|b| &m.to == b || &m.from == b))
             .filter(|m| f.thread.as_ref().is_none_or(|t| &m.thread == t))
+            .filter(|m| {
+                f.conversation.as_deref().is_none_or(|c| {
+                    m.to == c || m.from == c || conv::parse(c).and_then(|(_, t)| t) == Some(m.thread.as_str())
+                })
+            })
             .filter(|m| f.states.is_empty() || f.states.iter().any(|s| s == m.state.name()))
             .filter(|m| {
                 let labels = self.thread(&m.thread).map(|t| &t.labels);
@@ -605,16 +635,47 @@ impl Book {
     /// One delivery round: bounce mail for terminals that are gone, take back
     /// mail typed into a program that has since restarted, and pick the next
     /// message for each terminal ready for one and not being typed into.
-    pub fn plan(&self, terminals: &[Seen], typing: &HashSet<u32>, now: u64) -> Plan {
+    pub fn plan(&self, terminals: &[Seen], typing: &HashSet<u32>, bots: &Bots, now: u64) -> Plan {
         let by_address: BTreeMap<&str, &Seen> = terminals.iter().map(|t| (t.address.as_str(), t)).collect();
         let mut plan = Plan::default();
         let mut picked = HashSet::new();
         for m in self.messages.values().filter(|m| m.state.open() && m.to != OWNER) {
             let mut m = m.clone();
-            let Some(t) = by_address.get(m.to.as_str()).filter(|t| t.live) else {
-                let why = match by_address.get(m.to.as_str()) {
-                    Some(_) => format!("{} has finished", m.to),
-                    None => format!("{} was removed", m.to),
+            // A bot's conversation is typed only into the terminal its thread names.
+            let conversation = conv::parse(&m.to).map(|(bot, _)| (bot, self.conversation(&m.to)));
+            let lead = match conversation {
+                Some((bot, Some(c))) if (bots.known)(bot) => match c.terminal.as_deref() {
+                    Some(t) => Ok(t),
+                    None => Err(None),
+                },
+                Some((bot, _)) => Err(Some(format!("bot {bot} was removed"))),
+                None => Ok(m.to.as_str()),
+            };
+            let target = lead.as_ref().ok().and_then(|a| by_address.get(a)).filter(|t| t.live);
+            let Some(t) = target else {
+                let why = match lead {
+                    Err(Some(why)) => why,
+                    // No live terminal leads it: it waits, and the conversation is woken
+                    // unless this is mail it already had (put back when it slept).
+                    _ if conversation.is_some() => {
+                        if m.state == Stage::Delivered {
+                            m.state = Stage::Queued;
+                            m.why = Some("its conversation slept before answering it".into());
+                            plan.change.messages.push(m);
+                            continue;
+                        }
+                        if m.attempts == 0 {
+                            plan.wake.push(m.to.clone());
+                        }
+                        let why = (bots.why)(&m.to).unwrap_or("waking");
+                        if m.state == Stage::Queued && m.why.as_deref() != Some(why) {
+                            m.why = Some(why.into());
+                            plan.change.messages.push(m);
+                        }
+                        continue;
+                    }
+                    _ if by_address.contains_key(m.to.as_str()) => format!("{} has finished", m.to),
+                    _ => format!("{} was removed", m.to),
                 };
                 if m.from != NOTICE {
                     let text = format!("{} to {} bounced: {why}. It went nowhere else.", m.id, m.to);

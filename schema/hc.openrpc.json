@@ -3073,7 +3073,7 @@
       }
     },
     {
-      "description": "Set or remove labels (free-form `key=value`, never interpreted).",
+      "description": "Set or remove labels (free-form `key=value`, never interpreted; bot, conv, kind, item, routine, from and archived are the core's).",
       "errors": [
         {
           "code": -32000,
@@ -3102,6 +3102,13 @@
             "kind": "unavailable"
           },
           "message": "unavailable"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "reserved_label"
+          },
+          "message": "reserved_label"
         }
       ],
       "name": "terminal.label",

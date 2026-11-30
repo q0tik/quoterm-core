@@ -106,8 +106,8 @@ methods! { Ctx<'_>;
     "terminal.keep" => terminal_keep, KeepParams => Public,
         "Set whether a live terminal restarts as a shell after loss, including death by signal without an exit code. Exit with a code and explicit kill close it. Recovery runs on every OS after a grace delay, except while the core stops/restarts or Windows reports session shutdown. Streams end on loss; reattach after restarted.", errors ["not_found", "invalid_params", "unavailable"];
     "terminal.label" => terminal_label, LabelParams => Public,
-        "Set or remove labels (free-form `key=value`, never interpreted).",
-        errors ["not_found", "machine_unknown", "invalid_params", "unavailable"];
+        "Set or remove labels (free-form `key=value`, never interpreted; bot, conv, kind, item, routine, from and archived are the core's).",
+        errors ["not_found", "machine_unknown", "invalid_params", "unavailable", "reserved_label"];
     "terminal.read" => terminal_read, ReadParams => ReadResult,
         "The screen plus `lines` of history as text, live or finished.",
         errors ["not_found", "machine_unknown"];
@@ -422,6 +422,7 @@ async fn terminal_keep(core: Ctx<'_>, p: KeepParams) -> Result<Public, RpcError>
 }
 
 async fn terminal_label(core: Ctx<'_>, p: LabelParams) -> Result<Public, RpcError> {
+    crate::mail::reserved(&labels(&p.labels))?;
     let id = resolve(core, &p.terminal)?;
     {
         let mut st = core.lock();
