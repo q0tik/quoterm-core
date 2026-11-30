@@ -67,15 +67,18 @@ fn wait_conv(s: &Session, bot: &str, thread: &str, state: &str) -> Value {
             return last;
         }
         if start.elapsed() > Duration::from_secs(15) {
-            let logs: Vec<String> = walk(&s.root.join("state"))
-                .into_iter()
-                .filter(|p| p.ends_with("core.log"))
-                .map(|p| std::fs::read_to_string(p).unwrap_or_default())
-                .collect();
-            panic!("{bot}#{thread} never {state}: {last}\nbots: {}\ncore.log: {}", s.json(&["bots"]), logs.join("\n"));
+            panic!("{bot}#{thread} never {state}: {last}\nbots: {}\ncore.log: {}", s.json(&["bots"]), core_log(s));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+fn core_log(s: &Session) -> String {
+    walk(&s.root.join("state"))
+        .into_iter()
+        .filter(|p| p.ends_with("core.log"))
+        .map(|p| std::fs::read_to_string(p).unwrap_or_default())
+        .collect()
 }
 
 fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
@@ -348,11 +351,11 @@ fn an_agent_that_ends_as_it_starts_is_retried_later_not_in_a_loop() {
     let s = session(&[]);
     bot_running(&s, "cto", "exit 127", "");
     s.json(&["mail", "send", "bot:cto", "hello"]);
-    wait_until("the first try", || s.json(&["ls", "--all"])["terminals"].as_array().unwrap().len() == 1);
+    wait_until("the first try", || !s.json(&["ls", "--all"])["terminals"].as_array().unwrap().is_empty());
     // The bots task looks every 5 s: over two rounds, the failed start is not repeated.
     std::thread::sleep(Duration::from_millis(7000));
-    let all = s.json(&["ls", "--all"]);
-    assert_eq!(all["terminals"].as_array().unwrap().len(), 1, "{all}");
+    let tries = s.json(&["ls", "--all"])["terminals"].as_array().unwrap().len();
+    assert_eq!(tries, 1, "core.log: {}", core_log(&s));
     assert_eq!(conversation(&s, "cto", "th1")["state"], "waking");
     assert_eq!(message(&s, "m1")["state"], "queued");
     // Asked for by name, it tries again at once.

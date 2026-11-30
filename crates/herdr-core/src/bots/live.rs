@@ -91,8 +91,12 @@ pub(crate) async fn tick(core: &Arc<Core>) {
         if let Some(t) = &c.terminal
             && live_id(core, t).is_none()
         {
-            let resume = resume_of(core, t).or_else(|| c.resume.clone());
+            // An agent that ended at once failed to start: wait before the next try, and
+            // never resume the same way again.
+            let quick = ended_at_once(core, t);
+            let resume = if quick { None } else { resume_of(core, t).or_else(|| c.resume.clone()) };
             unbind(core, &c.thread, resume);
+            failed(core, c, t, quick);
         }
     }
     let now = now_ms();
@@ -116,6 +120,34 @@ pub(crate) async fn tick(core: &Arc<Core>) {
                 writeln!(std::io::stderr(), "core: bots: cannot wake {}: {}", address(&c.bot, &c.thread), e.message);
         }
     }
+}
+
+/// Whether a terminal that ended did so within `QUICK_EXIT_MS` of its program's start.
+fn ended_at_once(core: &Core, address: &str) -> bool {
+    let Some(id) = crate::terminals::parse_id(address) else { return false };
+    let st = core.lock();
+    st.reg.terminals.get(&id).is_some_and(|t| {
+        let started = t.program_started_ms.unwrap_or(t.created_ms);
+        t.finished_ms.is_some_and(|end| end.saturating_sub(started) < super::QUICK_EXIT_MS)
+    })
+}
+
+/// Counts a failed start (or clears the count after a terminal that lived).
+fn failed(core: &Core, c: &Conv, terminal: &str, quick: bool) {
+    let conversation = address(&c.bot, &c.thread);
+    let mut st = core.lock();
+    if !quick {
+        st.bots.failed.remove(&conversation);
+        return;
+    }
+    let failures = st.bots.failed.get(&conversation).map_or(0, |f| f.0) + 1;
+    let wait = super::backoff(failures);
+    st.bots.failed.insert(conversation.clone(), (failures, now_ms() + wait));
+    let _ = writeln!(
+        std::io::stderr(),
+        "core: bots: {conversation}: its agent in {terminal} ended as it started ({failures} in a row); next try in {} s",
+        wait / 1000
+    );
 }
 
 fn live_id(core: &Core, address: &str) -> Option<u32> {
@@ -206,6 +238,11 @@ pub(crate) async fn wake_one(core: &Arc<Core>, c: &Conv, fresh: bool) -> Result<
     if fresh && c.terminal.is_some() {
         sleep(core, c).await;
     } else if c.terminal.as_deref().is_some_and(|t| live_id(core, t).is_some()) {
+        return Ok(());
+    }
+    let retry_at = core.lock().bots.failed.get(&conversation).map(|f| f.1);
+    if retry_at.is_some_and(|at| at > now_ms()) {
+        set_why(core, &conversation, Some("waking"));
         return Ok(());
     }
     let bot = super::read(&core.paths, &c.bot).map_err(|e| RpcError::new("invalid_bot", e, "see hc bots"))?;
