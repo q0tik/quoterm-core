@@ -74,8 +74,8 @@ fn scan_lists_folders_with_a_bot_md_and_says_what_is_wrong() {
     let reg = scan(&paths);
     std::fs::remove_dir_all(&root).unwrap();
     assert_eq!(reg.bots.keys().collect::<Vec<_>>(), ["broken", "cto"]);
-    assert_eq!(reg.bots["cto"], None);
-    assert!(reg.bots["broken"].as_deref().unwrap().contains("no command"));
+    assert_eq!(reg.bots["cto"], Ok("[CTO] Колямба".to_string()));
+    assert!(reg.bots["broken"].as_ref().unwrap_err().contains("no command"));
 }
 
 fn lead(thread: &str, kind: &str, quiet_since: Option<u64>) -> Lead {
@@ -98,7 +98,7 @@ fn sleep_takes_quiet_conversations_without_mail_or_children_and_never_direct() {
         lead("th6", "direct", Some(0)),
         lead("th7", "ask", Some(0)),
     ];
-    assert_eq!(sleepers(&leads, now), ["th1", "th7"]);
+    assert_eq!(sleepers(&leads, now, SLEEP_AFTER_MS), ["th1", "th7"]);
 }
 
 #[test]
@@ -106,15 +106,19 @@ fn the_fifth_conversation_evicts_the_quietest_or_waits_and_direct_never_counts()
     let now = 10 * 60_000;
     let quiet = |t: &str, ago: u64| lead(t, "task", Some(now - ago));
     let four = [quiet("th1", 3 * 60_000), quiet("th2", 5 * 60_000), quiet("th3", 60_000), lead("th4", "ask", None)];
-    assert_eq!(room(&four[..3], "task", now), Room::Free);
-    assert_eq!(room(&four, "task", now), Room::Evict("th2".into()), "the longest quiet, at least 2 minutes");
-    assert_eq!(room(&four, "direct", now), Room::Free, "direct is outside the limit");
+    assert_eq!(room(&four[..3], "task", now, EVICT_AFTER_MS), Room::Free);
+    assert_eq!(
+        room(&four, "task", now, EVICT_AFTER_MS),
+        Room::Evict("th2".into()),
+        "the longest quiet, at least 2 minutes"
+    );
+    assert_eq!(room(&four, "direct", now, EVICT_AFTER_MS), Room::Free, "direct is outside the limit");
     let mut with_direct = four[..3].to_vec();
     with_direct.push(lead("th9", "direct", Some(0)));
-    assert_eq!(room(&with_direct, "task", now), Room::Free, "direct takes no room");
+    assert_eq!(room(&with_direct, "task", now, EVICT_AFTER_MS), Room::Free, "direct takes no room");
     let working =
         [lead("th1", "task", None), quiet("th2", 60_000), lead("th3", "task", None), lead("th4", "ask", None)];
-    assert_eq!(room(&working, "task", now), Room::Busy, "nobody quiet for 2 minutes");
+    assert_eq!(room(&working, "task", now, EVICT_AFTER_MS), Room::Busy, "nobody quiet for 2 minutes");
 }
 
 #[test]
@@ -124,4 +128,26 @@ fn conversation_state_words() {
     assert_eq!(state(false, false, Some("bot_busy")), "busy");
     assert_eq!(state(false, false, Some("waking")), "waking");
     assert_eq!(state(false, false, None), "asleep");
+}
+
+#[test]
+fn a_crash_inside_item_add_is_repaired_one_way() {
+    let t = |thread: &str, item: Option<&str>, created_ms| TaskThread {
+        thread: thread.into(),
+        item: item.map(String::from),
+        created_ms,
+    };
+    let threads = [
+        t("th1", Some("i1"), 0),
+        t("th2", None, 0),
+        t("th3", None, 0),
+        t("th4", None, 100_000),
+        t("th5", None, 40_001),
+    ];
+    let items = BTreeMap::from([("th1".to_string(), "i1".to_string()), ("th2".to_string(), "i2".to_string())]);
+    assert_eq!(
+        repair(&threads, &items, 100_000),
+        [Repair::Label { thread: "th2".into(), item: "i2".into() }, Repair::Archive("th3".into())],
+        "th4 and th5 are under a minute old: their item add may still be running"
+    );
 }

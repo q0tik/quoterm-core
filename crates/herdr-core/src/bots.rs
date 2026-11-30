@@ -30,8 +30,8 @@ pub struct BotFile {
 /// under the mail book's lock, without touching the disk.
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct Registry {
-    /// Bot id -> why its `bot.md` can't be used (None: it can).
-    pub bots: BTreeMap<String, Option<String>>,
+    /// Bot id -> its display name, or why its `bot.md` can't be used.
+    pub bots: BTreeMap<String, Result<String, String>>,
     /// Conversations whose mail waits for a terminal, and why: `waking`, `bot_busy` or `paused`.
     pub waiting: BTreeMap<String, &'static str>,
 }
@@ -87,8 +87,8 @@ pub fn scan(paths: &Paths) -> Registry {
         bots: ids(paths)
             .into_iter()
             .map(|id| {
-                let error = read(paths, &id).err();
-                (id, error)
+                let name = read(paths, &id).map(|b| b.name);
+                (id, name)
             })
             .collect(),
         ..Default::default()
@@ -152,13 +152,13 @@ pub fn split(conversation: &str) -> Option<(&str, &str)> {
 
 /// The terminal leading a conversation now (`t21`), as the mail thread records
 /// it. Whether it still lives is the caller's to check.
-pub fn terminal_of(_book: &crate::mail::Book, _conversation: &str) -> Option<String> {
-    None
+pub fn terminal_of(book: &crate::mail::Book, conversation: &str) -> Option<String> {
+    book.terminal_of(conversation).map(String::from)
 }
 
 /// The conversation a terminal leads or once led (`t15` -> `bot:cto#th12`).
-pub fn conversation_of(_book: &crate::mail::Book, _terminal_address: &str) -> Option<String> {
-    None
+pub fn conversation_of(book: &crate::mail::Book, terminal_address: &str) -> Option<String> {
+    book.conversation_of(terminal_address)
 }
 
 /// Mail waits for this conversation: wake it. Only queues the work, so it can
@@ -187,6 +187,11 @@ fn queue(core: &Core, conversation: &str, fresh: bool) {
 /// Whether a bot by this id exists (its folder has a `bot.md`), as last read.
 pub fn known(st: &State, bot: &str) -> bool {
     st.bots.bots.contains_key(bot)
+}
+
+/// A bot's display name (`name` in bot.md), as last read; None when unknown or broken.
+pub fn name(st: &State, bot: &str) -> Option<String> {
+    st.bots.bots.get(bot)?.as_ref().ok().cloned()
 }
 
 /// Why mail to this conversation waits instead of being typed, while it has
@@ -223,10 +228,10 @@ fn can_sleep(l: &Lead, now: u64, after: u64) -> bool {
         && l.quiet_since.is_some_and(|since| now.saturating_sub(since) >= after)
 }
 
-/// The conversations to put to sleep now: quiet for `SLEEP_AFTER_MS`, nothing
+/// The conversations to put to sleep now: quiet for `after` (`SLEEP_AFTER_MS`), nothing
 /// waiting, no live children; never `direct`. Owed answers don't keep one awake.
-pub fn sleepers(leads: &[Lead], now: u64) -> Vec<String> {
-    leads.iter().filter(|l| can_sleep(l, now, SLEEP_AFTER_MS)).map(|l| l.thread.clone()).collect()
+pub fn sleepers(leads: &[Lead], now: u64, after: u64) -> Vec<String> {
+    leads.iter().filter(|l| can_sleep(l, now, after)).map(|l| l.thread.clone()).collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -238,15 +243,16 @@ pub enum Room {
     Busy,
 }
 
-/// Whether a conversation of `kind` may start among a bot's live ones.
-pub fn room(live: &[Lead], kind: &str, now: u64) -> Room {
+/// Whether a conversation of `kind` may start among a bot's live ones; one
+/// quiet for `evict_after` (`EVICT_AFTER_MS`) may be put to sleep to make room.
+pub fn room(live: &[Lead], kind: &str, now: u64, evict_after: u64) -> Room {
     let counted: Vec<&Lead> = live.iter().filter(|l| l.kind != "direct").collect();
     if kind == "direct" || counted.len() < MAX_LIVE {
         return Room::Free;
     }
     counted
         .into_iter()
-        .filter(|l| can_sleep(l, now, EVICT_AFTER_MS))
+        .filter(|l| can_sleep(l, now, evict_after))
         .min_by_key(|l| l.quiet_since)
         .map_or(Room::Busy, |l| Room::Evict(l.thread.clone()))
 }
@@ -262,6 +268,38 @@ pub fn state(live: bool, paused: bool, why: Option<&str>) -> &'static str {
     }
 }
 
+/// A task thread `item add` left half made, as the start of the core finds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaskThread {
+    pub thread: String,
+    /// Its `item` label, if step 3 happened.
+    pub item: Option<String>,
+    pub created_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Repair {
+    /// The item was written (step 2) but the thread never got its label (step 3).
+    Label { thread: String, item: String },
+    /// No item points at it a minute on: step 2 never happened. The agent retries `item add`.
+    Archive(String),
+}
+
+/// What to fix in task threads after a crash inside `item add` (thread, then
+/// item, then label). `items` maps a thread to the item that names it.
+pub fn repair(threads: &[TaskThread], items: &BTreeMap<String, String>, now: u64) -> Vec<Repair> {
+    threads
+        .iter()
+        .filter(|t| t.item.is_none())
+        .filter_map(|t| match items.get(&t.thread) {
+            Some(item) => Some(Repair::Label { thread: t.thread.clone(), item: item.clone() }),
+            None if now.saturating_sub(t.created_ms) > 60_000 => Some(Repair::Archive(t.thread.clone())),
+            None => None,
+        })
+        .collect()
+}
+
+pub mod live;
 pub mod types;
 
 #[cfg(test)]
