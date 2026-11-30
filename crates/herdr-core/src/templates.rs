@@ -38,7 +38,7 @@ pub fn dir(paths: &Paths) -> PathBuf {
     paths.config.parent().expect("config file has a dir").join("templates")
 }
 
-fn parse(name: &str, text: &str) -> Result<Template, String> {
+pub(crate) fn parse(name: &str, text: &str) -> Result<Template, String> {
     let text = text.replace("\r\n", "\n");
     let rest = text.strip_prefix("---\n").ok_or("no frontmatter (start the file with ---)")?;
     let end = rest.find("\n---").ok_or("frontmatter never closes (---)")?;

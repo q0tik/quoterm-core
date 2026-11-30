@@ -45,6 +45,8 @@ pub struct Core {
     pub(crate) image_due: Notify,
     registry_writer: RegistryWriter,
     pub mail: crate::mail::live::Mail,
+    /// Conversations of bots waiting for a terminal (see `bots::want`).
+    pub bots_wanted: crate::bots::Wanted,
 }
 
 #[derive(Default)]
@@ -109,6 +111,8 @@ pub struct State {
     pub mirrors: HashMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
     /// Puts arriving in pieces from other cores, by transfer handle.
     pub puts: HashMap<String, crate::put::Transfer>,
+    /// The bots on disk, as last read.
+    pub bots: crate::bots::Registry,
 }
 
 pub struct Link {
@@ -186,6 +190,7 @@ impl Core {
         std::fs::create_dir_all(paths.state.join("screens"))?;
         let machines = read_state(&paths.state.join("machines.json"))?;
         let peers = read_state(&paths.state.join("peers.json"))?;
+        let bots = crate::bots::scan(&paths);
         let (jobs, jobs_rx) = tokio::sync::mpsc::unbounded_channel();
         let core = Arc::new(Core {
             info,
@@ -196,7 +201,7 @@ impl Core {
             registry_writer: RegistryWriter::new(paths.state.join("terminals.json"))?,
             mail: crate::mail::live::Mail::open(&paths.state)?,
             paths,
-            state: Mutex::new(State { reg, docs, machines, peers, ..Default::default() }),
+            state: Mutex::new(State { reg, docs, machines, peers, bots, ..Default::default() }),
             changed: Notify::new(),
             jobs,
             jobs_rx: Mutex::new(Some(jobs_rx)),
@@ -205,6 +210,7 @@ impl Core {
             dirty: Default::default(),
             save_due: Notify::new(),
             image_due: Notify::new(),
+            bots_wanted: Default::default(),
         });
         core.attach_all()?;
         Ok(core)
