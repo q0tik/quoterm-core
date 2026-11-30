@@ -119,6 +119,8 @@ fn observed(core: &Core, bot: &str, thread: &str) -> Result<ConversationView, Rp
 
 pub(super) async fn bots_wake(core: Ctx<'_>, p: ConversationParams) -> Result<ConversationView, RpcError> {
     let c = conversation(core, &p.bot, &p.thread)?;
+    // Asked for by name: try now, whatever failed before.
+    core.lock().bots.failed.remove(&crate::bots::address(&p.bot, &p.thread));
     {
         let _one = core.bots_wanted.work.lock().await;
         wake_one(core, &c, false).await?;
@@ -131,6 +133,7 @@ pub(super) async fn bots_wake(core: Ctx<'_>, p: ConversationParams) -> Result<Co
 /// direct conversation; the old one is archived (`archived=1`).
 pub(super) async fn bots_restart(core: Ctx<'_>, p: ConversationParams) -> Result<ConversationView, RpcError> {
     let c = conversation(core, &p.bot, &p.thread)?;
+    core.lock().bots.failed.remove(&crate::bots::address(&p.bot, &p.thread));
     let _one = core.bots_wanted.work.lock().await;
     let thread = if c.kind == "direct" {
         sleep(core, &c).await;

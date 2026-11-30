@@ -36,6 +36,8 @@ pub struct Registry {
     pub waiting: BTreeMap<String, &'static str>,
     /// `bots/`, to look for a bot made since the last read.
     pub dir: PathBuf,
+    /// Conversations whose agent ended right after it started: failures in a row, and when to try again.
+    pub failed: BTreeMap<String, (u32, u64)>,
 }
 
 /// Conversations that want a terminal, filled from anywhere (also under the
@@ -259,6 +261,15 @@ pub fn room(live: &[Lead], kind: &str, now: u64, evict_after: u64) -> Room {
         .filter(|l| can_sleep(l, now, evict_after))
         .min_by_key(|l| l.quiet_since)
         .map_or(Room::Busy, |l| Room::Evict(l.thread.clone()))
+}
+
+/// An agent that ends this soon after it started did not start: its
+/// conversation waits `backoff` before the next try instead of looping.
+pub const QUICK_EXIT_MS: u64 = 10_000;
+
+/// The wait after `failures` failed starts in a row: 10 s, doubling, at most 10 min.
+pub fn backoff(failures: u32) -> u64 {
+    (10_000u64 << failures.saturating_sub(1).min(6)).min(600_000)
 }
 
 /// A conversation's `state` in `hc bots`.

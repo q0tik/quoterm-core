@@ -185,3 +185,9 @@ async fn item_add_steps_open_a_task_label_it_and_wake_only_when_not_planned() {
     drop(core);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_failed_start_waits_longer_each_time_up_to_ten_minutes() {
+    let waits: Vec<u64> = (1..=9).map(backoff).collect();
+    assert_eq!(waits, [10_000, 20_000, 40_000, 80_000, 160_000, 320_000, 600_000, 600_000, 600_000]);
+}

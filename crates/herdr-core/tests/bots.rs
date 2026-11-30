@@ -38,7 +38,10 @@ fn session(extra: &[(&str, &str)]) -> Session {
 
 /// Writes bots/<id>/bot.md running the fake agent.
 fn bot(s: &Session, id: &str, extra: &str) {
-    let agent = executable(s, AGENT);
+    bot_running(s, id, &executable(s, AGENT), extra);
+}
+
+fn bot_running(s: &Session, id: &str, agent: &str, extra: &str) {
     let dir = s.root.join("config/herdr-core/bots").join(id);
     std::fs::create_dir_all(&dir).unwrap();
     let text = format!("---\nname: [{id}] Bot\ncommand: {agent}\n{extra}---\nYou are bot {id}.\n");
@@ -338,4 +341,21 @@ fn the_bots_manual_is_its_own_skill_page() {
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("# Bots") && text.contains("## Sleep and waking") && text.contains("hc bots wake"), "{text}");
+}
+
+#[test]
+fn an_agent_that_ends_as_it_starts_is_retried_later_not_in_a_loop() {
+    let s = session(&[]);
+    bot_running(&s, "cto", "exit 127", "");
+    s.json(&["mail", "send", "bot:cto", "hello"]);
+    wait_until("the first try", || s.json(&["ls", "--all"])["terminals"].as_array().unwrap().len() == 1);
+    // The bots task looks every 5 s: over two rounds, the failed start is not repeated.
+    std::thread::sleep(Duration::from_millis(7000));
+    let all = s.json(&["ls", "--all"]);
+    assert_eq!(all["terminals"].as_array().unwrap().len(), 1, "{all}");
+    assert_eq!(conversation(&s, "cto", "th1")["state"], "waking");
+    assert_eq!(message(&s, "m1")["state"], "queued");
+    // Asked for by name, it tries again at once.
+    let again = s.json(&["bots", "wake", "cto", "th1"]);
+    assert_eq!(s.json(&["ls", "--all"])["terminals"].as_array().unwrap().len(), 2, "{again}");
 }
