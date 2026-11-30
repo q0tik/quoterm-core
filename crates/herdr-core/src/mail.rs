@@ -22,9 +22,7 @@ mod store;
 mod tests;
 pub mod types;
 
-/// The command agents type to answer, as the binary is called today: the one
-/// place to change when the CLI is renamed.
-pub const CLI: &str = "hc";
+pub use crate::CLI;
 /// The person's mailbox: read with `mail ls --mailbox owner`, answered with `mail reply`.
 pub const OWNER: &str = "owner";
 /// Notices from the core itself (a bounce): they take no answer.
@@ -170,6 +168,10 @@ pub struct Message {
     /// How the owner hears its answer (a routine's launch): attention, always or never.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify: Option<Notify>,
+    /// Items' outbox key (`i12/e44`): sent again under it, the same message comes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub key: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq, Default)]
@@ -412,6 +414,7 @@ impl Book {
             attention: false,
             item: None,
             notify: None,
+            key: None,
         }
     }
 
@@ -420,7 +423,7 @@ impl Book {
     /// yet typed into it is not owed anything, and the answer to a message it
     /// passed one on in is help for that one, not a question to it.
     pub fn open_for(&self, mailbox: &str) -> Vec<&Message> {
-        let mine = |m: &&Message| m.to == mailbox && m.from != NOTICE;
+        let mine = |m: &&Message| m.to == mailbox && m.from != NOTICE && m.item.is_none();
         let help: HashSet<&str> =
             self.messages.values().filter(mine).flat_map(|m| m.passed_on.iter().map(String::as_str)).collect();
         let owed = |m: &&Message| match m.state {
@@ -485,6 +488,20 @@ impl Book {
         Ok((message, change))
     }
 
+    /// Items' own mail: sent as `send` sends, marked with its item. Sent again
+    /// under the same key (`i12/e44`), the message it made comes back, nothing new.
+    pub fn send_keyed(&self, s: Send, item: &str, key: &str, now: u64) -> Result<(Message, Change), RpcError> {
+        if let Some(m) = self.messages.values().find(|m| m.key.as_deref() == Some(key)) {
+            return Ok((m.clone(), Change::default()));
+        }
+        let (mut message, mut change) = self.send(s, now)?;
+        (message.item, message.key) = (Some(item.into()), Some(key.into()));
+        for m in change.messages.iter_mut().filter(|m| m.id == message.id) {
+            *m = message.clone();
+        }
+        Ok((message, change))
+    }
+
     fn thread_of(&self, id: &str) -> Result<Thread, RpcError> {
         let thread = match self.message(id) {
             Some(m) => self.thread(&m.thread),
@@ -532,6 +549,10 @@ impl Book {
                 format!("{} is addressed to {}, not you", asked.id, asked.to),
                 "answer the messages sent to you",
             ));
+        }
+        if let Some(item) = &asked.item {
+            return Err(RpcError::invalid_params(format!("{} is an item's mail: answer in the item", asked.id))
+                .with_hint(format!("{CLI} item comment {item} --text \"...\"; then {CLI} mail ack {}", asked.id)));
         }
         let thread = self.thread(&asked.thread);
         let back = Route { from: caller, to: &asked.from, to_live: true, within: None, new: false };
@@ -617,6 +638,8 @@ impl Book {
                     m.to == c || m.from == c || conv::parse(c).and_then(|(_, t)| t) == Some(m.thread.as_str())
                 })
             })
+            // Items' mail is the item's to show; its conversation's history shows it too.
+            .filter(|m| m.item.is_none() || f.thread.is_some() || f.conversation.is_some())
             .filter(|m| f.states.is_empty() || f.states.iter().any(|s| s == m.state.name()))
             .filter(|m| {
                 let labels = self.thread(&m.thread).map(|t| &t.labels);
@@ -680,7 +703,8 @@ impl Book {
                     _ if by_address.contains_key(m.to.as_str()) => format!("{} has finished", m.to),
                     _ => format!("{} was removed", m.to),
                 };
-                if m.from != NOTICE {
+                // An item shows its own mail came back: no notice for it.
+                if m.from != NOTICE && m.item.is_none() {
                     let text = format!("{} to {} bounced: {why}. It went nowhere else.", m.id, m.to);
                     let mut notice = self.new_message(&plan.change, NOTICE, &m.from, &m.thread, &text, now);
                     notice.in_reply_to = Some(m.id.clone());
@@ -785,7 +809,9 @@ pub fn envelope(m: &Message, from: &str) -> String {
     let owed = m.nudged_ms.is_some() && m.forgotten_ms.is_none();
     let again = if owed { String::new() } else { again };
     let owed = if owed { " owed=\"1\"" } else { "" };
-    let how = if m.from == NOTICE {
+    let how = if let Some(item) = &m.item {
+        format!("item=\"{item}\" show=\"{CLI} item show {item}\" ack=\"{CLI} mail ack {}\"", m.id)
+    } else if m.from == NOTICE {
         format!("ack=\"{CLI} mail ack {}\"", m.id)
     } else {
         format!("reply=\"{CLI} mail reply {id}\" forward=\"{CLI} mail send AGENT TEXT --in {id}\"", id = m.id)

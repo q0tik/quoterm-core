@@ -5,7 +5,7 @@ use crate::mail::{Filter, Message, OWNER, Route, Send, Thread};
 /// Whose mail a caller handles. In a terminal, that terminal's agent, and only
 /// while one reports status there; outside every terminal (a person's shell,
 /// a script, the app), the owner. A terminal is never the owner.
-fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
+pub(super) fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
     let Some(caller) = caller.filter(|c| !c.starts_with("ppid:")) else { return Ok(OWNER.into()) };
     if caller.contains('/') {
         return Err(RpcError::invalid_params("mail stays on one machine: send from a terminal here"));
