@@ -1,5 +1,4 @@
 use super::*;
-use crate::platform::Stream as UnixStream;
 use serde_json::{Value, json};
 
 #[tokio::test(start_paused = true)]
@@ -499,7 +498,7 @@ fn a_new_holder_of_another_build_reports_both_identities() {
     };
     paths.create_dirs().unwrap();
     let core = Core::start(paths, CoreInfo { id: "test".into(), name: "test".into() }).unwrap();
-    let (stream, mut holder) = UnixStream::pair().unwrap();
+    let (stream, mut holder) = crate::platform::Stream::pair().unwrap();
     let fake = std::thread::spawn(move || {
         assert_eq!(proto::read(&mut holder).unwrap().unwrap().0, proto::HELLO);
         let welcome = proto::Welcome {
