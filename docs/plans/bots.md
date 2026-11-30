@@ -205,6 +205,10 @@ account: claude-work
   разговор `ask`); иначе адрес получателя — разговор `bot:X#thN` → тред `thN`; иначе отправитель —
   разговор `bot:Y#thM` → тред `thM`; иначе (владелец или агент пишет терминалу) — новый тред, как
   сейчас. Поэтому письмо на `t15`, заменённое на `bot:cto#th7`, ложится в `th7`.
+- **Связь «разговор ↔ терминал» хранится в одном месте — в `Thread` книги почты** (`terminal`,
+  `terminals`, `resume`), в журнале `mail.jsonl`. Рантайм ботов (C1b) меняет её только методами
+  `Book::bind`/`Book::unbind` (§11.7) и читает через `bots::terminal_of`/`conversation_of`, которые
+  получают `&Book`. Своей копии связи у рантайма нет.
 - **Все терминалы, которые когда-либо вели разговор**, ядро помнит в треде (`terminals`: текущий и
   прошлые адреса). Письмо на любой из них при отправке заменяется на адрес разговора, так что
   воркер, который отчитывается на `t15` после сна разговора, не получает `finished`
@@ -1041,7 +1045,8 @@ shared, setShared, open }`): `conversations/view.js` (A2), `routines/view.js` (A
 1. C1b первым коммитом режет `runtime.rs` (только этот файл). Items T-core-0 не делают.
 2. C1a первым коммитом кладёт все заготовки §11.7: строки таблицы методов, CLI, `mod` в `lib.rs`,
    файлы-заглушки `bots.rs`, `owed.rs`, `routines.rs` с замороженными сигнатурами, поля `Message`,
-   поля `Change` и события `turn`, вызов `owed::on_turn_end`, функции почты для C2/C3, события
+   поля `Change` и события `turn`, вызов `owed::on_turn_end` из `noticed` доставщика (не под локом
+   ядра), `Book::bind`/`unbind`, функции почты для C2/C3, события
    `bots`/`routine`. После этого `status.rs` и `viewers.rs` переходят к C2, заглушки — к владельцам.
 3. Если письма items (T-core-4, ~40 строк) уже в master — C1a идёт поверх; если нет — items
    перебазируются на C1a.
@@ -1065,22 +1070,31 @@ pub struct Change {
 }
 // viewers.rs — событие turn (потом владеет C2):
 //   {"turn": n, "state": <word now or null>, "ended_on": "clear", "started_ms": 1796…, "ended_ms": 1796…}
-// и сразу после него: crate::owed::on_turn_end(core, TurnEnd { … }) — там же, где сейчас emit("turn").
-// runtime.rs:548/804 (apply при восстановлении, reset при выходе) зовут то же самое.
+// Под локом ядра больше ничего: ни вызова owed, ни почты (порядок локов ниже). runtime.rs:804 (reset при
+// выходе) шлёт то же событие с ended_on = "exit".
+// mail/live.rs, noticed() (доставщик почты, mail/live.rs:95): на событие "turn" — owed::on_turn_end(core, end),
+// без взятых локов. Доставщик и так подписан на все события (mail/live.rs:75-78).
 
 // owed.rs — владеет C2
-pub struct TurnEnd { pub terminal: u32, pub address: String, pub ended_on: String,
-                     pub started_ms: Option<u64>, pub ended_ms: u64 }
+pub struct TurnEnd { pub terminal: u32,
+                     /// The mailbox, not the terminal: bot:cto#th12 for a bot's conversation, else t7.
+                     pub address: String,
+                     pub ended_on: String, pub started_ms: Option<u64>, pub ended_ms: u64 }
 pub enum Action { Owe(String), Retype(String), Forget(String), NotifySender(String) } // message ids
 pub fn decide(book: &crate::mail::Book, end: &TurnEnd, now: u64) -> Vec<Action>;      // чистая
-pub fn on_turn_end(core: &std::sync::Arc<crate::runtime::Core>, end: TurnEnd);       // заглушка: ничего
+pub fn on_turn_end(core: &std::sync::Arc<crate::runtime::Core>, end: TurnEnd);       // только из noticed(); берёт книгу сам; заглушка: ничего
 pub fn tick(book: &crate::mail::Book, now: u64) -> Vec<Action>;                       // forgotten через 10 мин; зовёт проход доставщика
 pub fn digest(book: &crate::mail::Book, now: u64) -> Digest;                          // форма §11.3
 
 // mail.rs — владеет C1a; поля Message (serde default, skip_serializing_if):
 //   typing_ms, owed_ms, nudged_ms, forgotten_ms: Option<u64>; attention: bool; item: Option<String>
 // поля Thread: bot, kind, item, routine: Option<String>; terminal: Option<String>; terminals: Vec<String>; resume: Option<String>
+// typing_ms ставится при каждом переходе в Delivering (Book::plan); после untyped следующая попытка
+// перезаписывает его — значит, считается последняя попытка печати.
 impl Book {
+    pub fn bind(&self, thread: &str, terminal: &str, now: u64) -> Change;    // C1b при пробуждении: terminal = t21, terminals += t21
+    pub fn unbind(&self, thread: &str, resume: Option<String>, now: u64) -> Change; // C1b при сне/смерти: terminal = None,
+                                                                              // resume сохранён; Delivered без ответа → Queued (again)
     pub fn owe(&self, id: &str, now: u64) -> Change;
     pub fn retype(&self, id: &str, now: u64) -> Change;   // Delivered → Queued, конверт owed="1"
     pub fn forget(&self, id: &str, now: u64) -> Change;
@@ -1093,10 +1107,11 @@ pub struct ThreadRoute { pub bot: String, pub kind: String, pub item: Option<Str
 pub fn send_as_owner(core: &Arc<Core>, to: &str, thread: &str, text: &str, read: bool) -> Result<Message, RpcError>;
 
 // bots.rs — интерфейс C1a ↔ C1b, владеет C1b; заглушки возвращают None / ничего
-pub fn terminal_of(st: &State, conversation: &str) -> Option<u32>;         // bot:cto#th12 → живой терминал
-pub fn conversation_of(st: &State, terminal_address: &str) -> Option<String>; // t15 (текущий или прошлый) → bot:cto#th12
-pub fn want(core: &Arc<Core>, conversation: &str);                          // письмо ждёт: разбудить
-pub fn known(st: &State, bot: &str) -> bool;                                // для not_found
+pub fn terminal_of(book: &crate::mail::Book, conversation: &str) -> Option<String>;   // bot:cto#th12 → thread.terminal (t21); живость сверяет вызывающий
+pub fn conversation_of(book: &crate::mail::Book, terminal_address: &str) -> Option<String>; // t15 (текущий или прошлый) → bot:cto#th12
+pub fn want(core: &Core, conversation: &str);  // только кладёт в очередь core.bots_wanted (свой Mutex<BTreeSet>) и будит задачу C1b;
+                                               // можно звать откуда угодно, в том числе изнутри Mail::change
+pub fn known(st: &State, bot: &str) -> bool;   // реестр ботов в State; зовётся под книгой (порядок книга → ядро)
 
 // routines.rs — владеет C3
 pub fn list(core: &Arc<Core>, bot: Option<&str>) -> Result<RoutineList, RpcError>; // форма §11.3
@@ -1106,6 +1121,30 @@ pub fn run(core: &Arc<Core>, routine: &str) -> Result<RoutineRun, RpcError>;
 pub fn bots_event(&self, st: &mut State, data: Value);     // C1b зовёт при смене состава или state разговора
 pub fn routine_event(&self, st: &mut State, data: Value);  // C3 зовёт при запуске и пропуске
 ```
+
+**Порядок локов — правило для всех потоков ядра.**
+1. Только **книга почты → ядро** (`Mail::change` берёт `core.lock()` внутри лока книги,
+   `mail/live.rs:38-61`). Взять книгу (`Mail::change`, `Mail::read`), держа `core.lock()`, —
+   запрещено: это самоблокировка.
+2. Код под локом ядра (`status::apply`/`reset`, `viewers.rs`, восстановление в `runtime.rs`,
+   изменение реестра ботов) о почте только сообщает: шлёт событие (`turn`) или зовёт `bots::want`,
+   который кладёт адрес в отдельную очередь `core.bots_wanted` и будит задачу. Синхронно книгу не
+   трогает никто.
+3. `owed` работает в задаче доставщика: `noticed` на событие `turn` → `owed::on_turn_end` без взятых
+   локов → `core.mail.change(…)`. `owed::tick` — в проходе `round` доставщика, тоже через
+   `Mail::change`.
+4. Пробуждение и сон — в задаче C1b: забрать адреса из `bots_wanted` → запустить или снять терминал
+   под `core.lock()` и **отпустить его** → `core.mail.change(|b| b.bind(…))` / `unbind(…)`. Не
+   вложенно.
+5. Тест на правило: e2e, где конец хода с `owed`, пробуждение и отправка письма идут одновременно в
+   цикле, с таймаутом — зависание = провал.
+
+**Известные ограничения (допустимы, записать в `MAIL.md` Known limits).**
+- Конец хода, пришедшийся на время, когда ядро лежало (`runtime.rs:554-565`: при восстановлении
+  считается не больше одного хода и событие `turn` не шлётся), в `owed` не попадает. Сработает
+  следующий конец хода или `tick` по уже записанным `owed_ms`.
+- `typing_ms` — время последней попытки печати; письмо, напечатанное со второй попытки, считается по
+  ней.
 
 Методы в таблице `api.rs` (они же CLI): `bots.list`, `bots.show`, `bots.wake`, `bots.restart`
 (обработчики в `api/bots.rs`, C1b), `routines.list`, `routines.run` (`api/routines.rs`, C3),
