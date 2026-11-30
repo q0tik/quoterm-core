@@ -77,12 +77,18 @@ fn working(t: &Terminal) -> bool {
     t.status.as_ref().is_some_and(|s| s.state == "working")
 }
 
-fn end_turn(t: &mut Terminal, was_working: bool) -> bool {
-    let ended = was_working && !working(t);
-    if ended {
-        t.turn += 1;
-    }
-    ended
+/// Ends the turn if it left `working`: the word it ended on (`gone` when the
+/// root record is gone: cleared, or the program exited) and when it began.
+fn end_turn(t: &mut Terminal, was_working: Option<Option<u64>>, gone: &str) -> Change {
+    let Some(started) = was_working.filter(|_| !working(t)) else { return Change::default() };
+    t.turn += 1;
+    let ended_on = word(t).unwrap_or_else(|| gone.into());
+    Change { turn_ended: true, ended_on: Some(ended_on), turn_started_ms: started, ..Default::default() }
+}
+
+/// Working since when, if working.
+fn working_since(t: &Terminal) -> Option<Option<u64>> {
+    working(t).then_some(t.status_ms)
 }
 
 fn stuck(t: &Terminal) -> Option<&str> {
@@ -100,7 +106,7 @@ fn stamp(t: &mut Terminal, was: Option<String>) {
 }
 
 pub fn apply(t: &mut Terminal, r: &StatusReport) -> Change {
-    let (was_working, was_word) = (working(t), word(t));
+    let (was_working, was_word) = (working_since(t), word(t));
     let was = stuck(t).map(String::from);
     t.reported = true;
     if r.state == "clear" {
@@ -125,20 +131,19 @@ pub fn apply(t: &mut Terminal, r: &StatusReport) -> Change {
     Change {
         status: true,
         root_report: r.id.is_empty(),
-        turn_ended: end_turn(t, was_working),
         stuck: stuck(t).is_some() && stuck(t) != was.as_deref(),
-        ..Default::default()
+        ..end_turn(t, was_working, "clear")
     }
 }
 
 /// The program ended: its status facts reset.
 pub fn reset(t: &mut Terminal) -> Change {
-    let (was_working, was_word) = (working(t), word(t));
+    let (was_working, was_word) = (working_since(t), word(t));
     let had = t.status.is_some() || !t.records.is_empty();
     t.status = None;
     t.records.clear();
     stamp(t, was_word);
-    Change { status: had, turn_ended: end_turn(t, was_working), ..Default::default() }
+    Change { status: had, ..end_turn(t, was_working, "exit") }
 }
 
 fn base64(bytes: &[u8]) -> String {
@@ -178,22 +183,36 @@ mod tests {
     }
 
     #[test]
-    fn the_turn_counts_every_way_of_leaving_working() {
+    fn the_turn_counts_every_way_of_leaving_working_and_names_it() {
         let mut t = terminal();
         assert!(!apply(&mut t, &report("idle", "")).turn_ended);
+        let mut ends = Vec::new();
+        for word in ["done", "idle", "blocked", "clear", "error"] {
+            apply(&mut t, &report("working", ""));
+            assert!(!apply(&mut t, &report("working", "sub")).turn_ended, "child records don't count");
+            assert!(!apply(&mut t, &report("clear", "sub")).turn_ended);
+            ends.push(apply(&mut t, &report(word, "")).ended_on);
+        }
         apply(&mut t, &report("working", ""));
-        assert!(apply(&mut t, &report("done", "")).turn_ended); // finished
-        apply(&mut t, &report("working", ""));
-        assert!(apply(&mut t, &report("idle", "")).turn_ended); // interrupted
-        apply(&mut t, &report("working", ""));
-        assert!(apply(&mut t, &report("blocked", "")).turn_ended); // asks permission
-        apply(&mut t, &report("working", ""));
-        assert!(apply(&mut t, &report("clear", "")).turn_ended); // cleared
-        apply(&mut t, &report("working", ""));
-        assert!(!apply(&mut t, &report("working", "sub")).turn_ended, "child records don't count");
-        assert!(reset(&mut t).turn_ended); // exited
-        assert_eq!(t.turn, 5);
+        ends.push(reset(&mut t).ended_on); // exited
+        assert_eq!(ends, ["done", "idle", "blocked", "clear", "error", "exit"].map(|w| Some(w.to_string())));
+        assert_eq!(t.turn, 6);
         assert!(t.status.is_none() && t.reported);
+        assert_eq!(reset(&mut t), Change::default(), "no turn, no word");
+    }
+
+    #[test]
+    fn a_turn_tells_when_it_began() {
+        let mut t = terminal();
+        apply(&mut t, &report("idle", ""));
+        apply(&mut t, &report("working", ""));
+        t.status_ms = Some(7); // entered working then
+        apply(&mut t, &report("working", ""));
+        apply(&mut t, &report("working", "sub"));
+        let end = apply(&mut t, &report("done", ""));
+        assert_eq!(end.turn_started_ms, Some(7));
+        assert!(t.status_ms > Some(7), "the end has its own time");
+        assert_eq!(apply(&mut t, &report("idle", "")).turn_started_ms, None, "no turn");
     }
 
     #[test]
