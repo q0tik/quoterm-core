@@ -327,9 +327,8 @@ pub fn plan(
 /// routine's own, that were forgotten after `since`.
 fn forgotten_since(book: &Book, bot: &str, since: u64, own: Option<&str>) -> Vec<String> {
     let prefix = format!("bot:{bot}#");
-    let (messages, _) = book.list(&Filter::default());
-    messages
-        .iter()
+    // Every message, items' mail too (mail ls hides it, a forgotten answer to an item counts).
+    book.messages()
         .filter(|m| m.to.starts_with(&prefix) && Some(m.thread.as_str()) != own)
         .filter(|m| m.forgotten_ms.is_some_and(|at| at > since))
         .map(|m| format!("{} ({})", m.id, m.to))
