@@ -69,6 +69,7 @@ pub fn serve() -> io::Result<()> {
     let core = Core::start(paths, info)?;
     // Mail items owe from before a crash goes first, in each item's thread and order.
     crate::items::live::drain(&core);
+    crate::items::live::restore_bots(&core);
     let bound = AsyncListener::bind(&socket)?;
 
     tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {

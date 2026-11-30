@@ -429,10 +429,10 @@ impl Book {
         self.items.values().find(|i| i.thread.as_deref() == Some(thread)).map(|i| (i.id.clone(), i.status))
     }
 
-    /// Items of bots' conversations: (item, thread, status).
-    pub fn bot_items(&self) -> Vec<(String, String, Status)> {
+    /// Items of bots' conversations: (item, its conversation, thread, status).
+    pub fn bot_items(&self) -> Vec<(String, String, String, Status)> {
         let bots = self.items.values().filter(|i| bot_of(&i.agent).is_some());
-        bots.filter_map(|i| Some((i.id.clone(), i.thread.clone()?, i.status))).collect()
+        bots.filter_map(|i| Some((i.id.clone(), i.agent.clone(), i.thread.clone()?, i.status))).collect()
     }
 
     /// Writes whose mail has not gone yet, oldest first: (write id, item number).

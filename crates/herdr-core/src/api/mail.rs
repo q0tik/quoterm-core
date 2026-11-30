@@ -28,7 +28,7 @@ pub(super) fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, Rp
 }
 
 /// The caller's mailbox: a terminal leading (or that led) a bot's conversation is that conversation.
-fn me(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
+pub(super) fn me(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
     let mailbox = mailbox_of(core, caller)?;
     Ok(core.mail.read(|book| book.mailbox(&mailbox)))
 }

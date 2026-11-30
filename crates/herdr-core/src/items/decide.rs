@@ -143,11 +143,14 @@ impl<'a> Draft<'a> {
         self.events.push(e);
     }
 
-    /// The write; an owner's sends its agent mail, or says why none can go.
-    fn done(self, gone: Gone) -> Write {
+    /// The write. An owner's answer, comment, done or cancel (`gone` given) sends
+    /// its agent mail, or says why none can go; an add sends none.
+    fn done(self, gone: Option<Gone>) -> Write {
         let id = self.events.first().map(|e| e.id.clone()).unwrap_or_default();
         let (mut mail, mut sent) = (None, None);
-        if let Some(item) = self.item.as_ref().filter(|_| self.by == OWNER && !self.events.is_empty()) {
+        if let (Some(item), Some(gone)) =
+            (self.item.as_ref().filter(|_| self.by == OWNER && !self.events.is_empty()), gone)
+        {
             match gone(&item.agent) {
                 None => mail = Some(Outgoing { to: item.agent.clone(), text: super::text::mail(item, &self.events) }),
                 Some(why) => sent = Some(Sent { write: id.clone(), mail: None, thread: None, why: Some(why) }),
@@ -232,7 +235,7 @@ impl Book {
         if !links.is_empty() {
             d.push(What::Link { added: links, removed: Vec::new() });
         }
-        Ok(d.done(&|_| None))
+        Ok(d.done(None))
     }
 
     pub fn set(&self, by: &str, p: &ItemSetParams, now: u64) -> Result<Write, RpcError> {
@@ -283,7 +286,7 @@ impl Book {
             let cause = if item.status.closed() { "reopen" } else { "set" };
             d.push(What::Status { from: item.status, to, note, reason, cause: cause.into(), withdrew });
         }
-        Ok(d.done(&|_| None))
+        Ok(d.done(None))
     }
 
     pub fn comment(&self, by: &str, p: &ItemCommentParams, now: u64, gone: Gone) -> Result<Write, RpcError> {
@@ -293,7 +296,7 @@ impl Book {
         let text = text(&p.text, "the comment", MAX_TEXT, true)?;
         let mut d = Draft::new(self, Some(item), by, now);
         d.push(What::Comment { text });
-        Ok(d.done(gone))
+        Ok(d.done(Some(gone)))
     }
 
     pub fn ask(&self, by: &str, p: &ItemAskParams, now: u64) -> Result<Write, RpcError> {
@@ -344,7 +347,7 @@ impl Book {
             };
             d.push(what);
         }
-        Ok(d.done(&|_| None))
+        Ok(d.done(None))
     }
 
     /// Checked in the order the contract gives: item, closed, questions, withdrawn,
@@ -428,7 +431,7 @@ impl Book {
             let (from, to) = (Status::NeedsYou, Status::InProgress);
             d.push(What::Status { from, to, note: None, reason: None, cause: "answer".into(), withdrew: Vec::new() });
         }
-        Ok(Answered::Write(Box::new(d.done(gone))))
+        Ok(Answered::Write(Box::new(d.done(Some(gone)))))
     }
 
     pub fn link(&self, by: &str, p: &ItemLinkParams, now: u64) -> Result<Write, RpcError> {
@@ -458,7 +461,7 @@ impl Book {
         if !added.is_empty() || !removed.is_empty() {
             d.push(What::Link { added, removed });
         }
-        Ok(d.done(&|_| None))
+        Ok(d.done(None))
     }
 
     /// `done` (with an optional note) or `cancel` (with a reason): open questions are withdrawn.
@@ -480,6 +483,6 @@ impl Book {
         let withdrew = item.open_questions().map(|q| q.id.clone()).collect();
         let mut d = Draft::new(self, Some(item), by, now);
         d.push(What::Status { from: item.status, to, note, reason, cause: cause.into(), withdrew });
-        Ok(d.done(gone))
+        Ok(d.done(Some(gone)))
     }
 }

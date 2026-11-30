@@ -58,14 +58,18 @@ fn bot_gone(st: &crate::runtime::State, agent: &str) -> Option<String> {
     (!crate::bots::known(st, bot)).then(|| format!("bot:{bot} was removed"))
 }
 
-/// Debug builds (tests) only: the core dies after a write is on disk, before its mail.
-fn crash_point() {
+/// Debug builds (tests) only: the core dies after a write is on disk, before
+/// its mail; or, when the trigger file says `before`, before the write.
+fn crash_point(before: bool) {
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("HC_ITEMS_CRASH_AFTER_WRITE")
+        && std::fs::read_to_string(&path).is_ok_and(|s| (s.trim() == "before") == before)
         && std::fs::remove_file(&path).is_ok()
     {
         std::process::abort();
     }
+    #[cfg(not(debug_assertions))]
+    let _ = before;
 }
 
 /// Decide against the book, write the line, apply it; then its mail goes,
@@ -81,12 +85,13 @@ fn write<T>(
         return Ok((out, w, None));
     }
     let (book, journal) = &mut *guard;
+    crash_point(true);
     if let Err(e) = journal.append(&Record::Write(Box::new(w.clone()))) {
         book.burn(&w);
         return Err(RpcError::internal(format!("cannot save items: {e}")));
     }
     book.apply(&w);
-    crash_point();
+    crash_point(false);
     let mut failed = None;
     if w.mail.is_some() {
         let item = item_number(&w.events[0].item).unwrap_or(0);
@@ -162,8 +167,11 @@ fn agent(core: &Core, address: &str) -> AgentView {
     let bot = bot_of(address).map(String::from);
     let st = core.lock();
     let t = crate::terminals::parse_id(address).and_then(|id| st.reg.terminals.get(&id));
-    let name = t.map_or_else(|| address.to_string(), crate::notes::who);
+    let (who, named) = (t.map(crate::notes::who), bot.as_deref().and_then(|b| crate::bots::name(&st, b)));
     drop(st);
+    // A bot made since the bots' last round is read from its folder.
+    let named = named.or_else(|| crate::bots::read(&core.paths, bot.as_deref()?).ok().map(|f| f.name));
+    let name = who.or(named).unwrap_or_else(|| address.to_string());
     AgentView { address: address.into(), name, live: gone(core, address).is_none(), bot }
 }
 
@@ -324,7 +332,30 @@ pub fn show(core: &Core, p: &ItemShowParams) -> Result<ItemShowResult, RpcError>
 }
 
 pub fn set(core: &Core, by: &str, p: &ItemSetParams) -> Result<ItemWriteResult, RpcError> {
-    written(core, &p.id, |b, _| b.set(by, p, now_ms()))
+    let r = written(core, &p.id, |b, _| b.set(by, p, now_ms()))?;
+    // A bot's task starts its conversation when it goes in progress (planned waits).
+    let started = r.events.iter().any(|e| matches!(e.event.what, super::What::Status { to: Status::InProgress, .. }));
+    if started && bot_of(&r.item.agent.address).is_some() {
+        crate::bots::want(core, &r.item.agent.address);
+    }
+    Ok(r)
+}
+
+/// At start, after the outbox: task threads a crash left between `item add`'s
+/// steps get their label or are archived (bots' layer); an item in progress
+/// whose thread had lost its label is woken only once it has it again.
+pub fn restore_bots(core: &std::sync::Arc<Core>) {
+    let items = core.items.read(Book::bot_items);
+    let map: BTreeMap<String, String> = items.iter().map(|(i, _, t, _)| (t.clone(), i.clone())).collect();
+    let unlabelled: Vec<String> = core.mail.read(|b| {
+        let lost = |t: &str| b.thread(t).is_some_and(|th| th.item.is_none() && !th.labels.contains_key("item"));
+        let started = items.iter().filter(|(_, _, t, s)| *s == Status::InProgress && lost(t));
+        started.map(|(_, agent, _, _)| agent.clone()).collect()
+    });
+    crate::bots::live::restore_tasks(core, &map);
+    for conversation in unlabelled {
+        crate::bots::want(core, &conversation);
+    }
 }
 
 pub fn comment(core: &Core, by: &str, p: &ItemCommentParams) -> Result<ItemWriteResult, RpcError> {

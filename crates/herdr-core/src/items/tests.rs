@@ -467,7 +467,7 @@ fn ub1_a_bots_items_belong_to_every_conversation_of_that_bot() {
     let to = Adding { agent: "bot:cto#th13".into(), thread: Some("th13".into()), ..Default::default() };
     let p = ItemAddParams { title: "Audit".into(), ..Default::default() };
     let w = take!(book, book.add(OWNER, &to, &p, 1).unwrap());
-    assert_eq!(w.events[0].by, "owner");
+    assert_eq!((w.events[0].by.as_str(), &w.mail, &w.sent), ("owner", &None, &None), "an add sends no mail");
     let id = w.events[0].item.clone();
     assert_eq!(book.item(&id).unwrap().thread.as_deref(), Some("th13"));
     // direct, another conversation of cto, may cancel it; another bot or agent may not.

@@ -1,4 +1,4 @@
-use super::mail::mailbox_of;
+use super::mail::me;
 use super::*;
 use crate::items::types::*;
 use crate::items::{Adding, Filter, Status, adder, bot_of, live};
@@ -16,14 +16,14 @@ fn thread_of(core: &Core, within: &str) -> Result<String, RpcError> {
 }
 
 pub(super) async fn item_add(core: Ctx<'_>, p: ItemAddParams) -> Result<ItemAddResult, RpcError> {
-    let by = mailbox_of(core, p.caller.as_deref())?;
+    let by = me(core, p.caller.as_deref())?;
     if let Some(bot) = adder(&by, p.bot.as_deref(), p.within.as_deref())? {
         if !crate::bots::known(&core.lock(), bot) {
             return Err(RpcError::new("not_found", format!("no bot {bot:?}"), format!("see `{CLI} bots`")));
         }
         live::check_add(&p)?;
         let terminal = p.caller.as_deref().and_then(crate::terminals::parse_id).map(crate::terminals::address);
-        return bot_task(core, bot, &by, terminal.filter(|_| by != OWNER).as_deref(), &p);
+        return bot_task(core, bot, &by, terminal.filter(|_| by != OWNER).as_deref(), &p).await;
     }
     let thread = p.within.as_deref().map(|w| thread_of(core, w)).transpose()?;
     let terminal = (by != OWNER).then(|| by.clone());
@@ -31,19 +31,57 @@ pub(super) async fn item_add(core: Ctx<'_>, p: ItemAddParams) -> Result<ItemAddR
     live::add(core, &by, &to, &p)
 }
 
-/// A bot's item: the bots layer makes its task conversation around it (bots.md §3.4).
-fn bot_task(
-    _core: &Arc<Core>,
+/// A bot's item, in three steps that each take their own lock (bots.md §3.4):
+/// its task conversation (bots), the item naming it (items), the thread's
+/// `item=` label and, unless planned, waking it (bots). A crash between them is
+/// repaired at start (`live::restore_bots`).
+async fn bot_task(
+    core: &Arc<Core>,
     bot: &str,
-    _by: &str,
-    _terminal: Option<&str>,
-    _p: &ItemAddParams,
+    by: &str,
+    terminal: Option<&str>,
+    p: &ItemAddParams,
 ) -> Result<ItemAddResult, RpcError> {
-    Err(RpcError::new(
-        "unavailable",
-        format!("items for bot:{bot} come with the bots runtime, not in this core yet"),
-        "",
-    ))
+    let thread = crate::bots::live::open_task(core, bot)?;
+    let conversation = crate::bots::address(bot, &thread.id);
+    let task = live::BotTask { by, conversation: &conversation, thread: &thread.id, terminal };
+    let mut r = live::add_bot(core, task, p)?;
+    let planned = r.item.status == Status::Planned;
+    r.terminal = crate::bots::live::task_added(core, &thread.id, &r.item.id, planned)?;
+    if r.terminal.is_none() && !planned {
+        r.terminal = woken(core, &conversation).await;
+    }
+    Ok(r)
+}
+
+/// The terminal a woken conversation gets, once it has one; none while its bot
+/// is busy or paused, or after a few seconds.
+async fn woken(core: &Arc<Core>, conversation: &str) -> Option<String> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let changed = core.changed.notified();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        let lead = core.mail.read(|b| b.terminal_of(conversation).map(String::from));
+        // Some(found or not): settled; None: wait for the next change.
+        let settled = {
+            let st = core.lock();
+            let live = |t: &String| {
+                crate::terminals::parse_id(t).and_then(|id| st.reg.terminals.get(&id)).is_some_and(|t| t.is_live())
+            };
+            match lead.filter(live) {
+                Some(t) => Some(Some(t)),
+                None if matches!(crate::bots::why(&st, conversation), Some("bot_busy" | "paused")) => Some(None),
+                None => None,
+            }
+        };
+        if let Some(found) = settled {
+            return found;
+        }
+        if tokio::time::timeout_at(deadline, changed).await.is_err() {
+            return None;
+        }
+    }
 }
 
 /// `--agent`: a terminal (an address, or a name: whoever has it now, else the
@@ -60,7 +98,7 @@ fn agent_filter(core: &Core, agent: &str) -> Result<String, RpcError> {
 }
 
 pub(super) async fn item_list(core: Ctx<'_>, p: ItemListParams) -> Result<ItemListResult, RpcError> {
-    let by = mailbox_of(core, p.caller.as_deref())?;
+    let by = me(core, p.caller.as_deref())?;
     let agent = match (&p.agent, p.everyone) {
         (Some(a), _) => Some(agent_filter(core, a)?),
         (None, true) => None,
@@ -84,29 +122,29 @@ pub(super) async fn item_show(core: Ctx<'_>, p: ItemShowParams) -> Result<ItemSh
 }
 
 pub(super) async fn item_set(core: Ctx<'_>, p: ItemSetParams) -> Result<ItemWriteResult, RpcError> {
-    live::set(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::set(core, &me(core, p.caller.as_deref())?, &p)
 }
 
 pub(super) async fn item_comment(core: Ctx<'_>, p: ItemCommentParams) -> Result<ItemWriteResult, RpcError> {
-    live::comment(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::comment(core, &me(core, p.caller.as_deref())?, &p)
 }
 
 pub(super) async fn item_ask(core: Ctx<'_>, p: ItemAskParams) -> Result<ItemAskResult, RpcError> {
-    live::ask(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::ask(core, &me(core, p.caller.as_deref())?, &p)
 }
 
 pub(super) async fn item_answer(core: Ctx<'_>, p: ItemAnswerParams) -> Result<ItemAnswerResult, RpcError> {
-    live::answer(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::answer(core, &me(core, p.caller.as_deref())?, &p)
 }
 
 pub(super) async fn item_link(core: Ctx<'_>, p: ItemLinkParams) -> Result<ItemWriteResult, RpcError> {
-    live::link(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::link(core, &me(core, p.caller.as_deref())?, &p)
 }
 
 pub(super) async fn item_done(core: Ctx<'_>, p: ItemDoneParams) -> Result<ItemWriteResult, RpcError> {
-    live::done(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::done(core, &me(core, p.caller.as_deref())?, &p)
 }
 
 pub(super) async fn item_cancel(core: Ctx<'_>, p: ItemCancelParams) -> Result<ItemWriteResult, RpcError> {
-    live::cancel(core, &mailbox_of(core, p.caller.as_deref())?, &p)
+    live::cancel(core, &me(core, p.caller.as_deref())?, &p)
 }
