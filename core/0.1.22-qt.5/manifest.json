@@ -1,0 +1,27 @@
+{
+  "version": "0.1.22-qt.5",
+  "generation": 1,
+  "notes": "**Mail between agents and you.** `hc mail send`, `reply`, `ack`, `ls` and `label`: messages kept until read, with threads, that agents answer from their envelope. Quoterm shows them in its Mail window.",
+  "targets": {
+    "linux-aarch64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.5/herdr-core-linux-aarch64.tar.gz",
+      "sha256": "167246c66d5d7d6a65875eef09660109d741bcbfb1e762e342e02e791805dee6"
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.5/herdr-core-linux-x86_64.tar.gz",
+      "sha256": "f97bf432b99f8e6e4354b2700fdfd0aa4ae4416cbb9fe6210b4d2a811a9e771b"
+    },
+    "macos-aarch64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.5/herdr-core-macos-aarch64.tar.gz",
+      "sha256": "e8c3cd981fbf1ee050de2073a12a499479391a2890b96647115c0560e6436e46"
+    },
+    "macos-x86_64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.5/herdr-core-macos-x86_64.tar.gz",
+      "sha256": "fd7ab668677eb355dbe65cc9c12d1698d1250386f618d57d9441524a4e2f269a"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/q0tik/quoterm-core/releases/download/v0.1.22-qt.5/herdr-core-windows-x86_64.zip",
+      "sha256": "b5f678fbf6dbfafc8cf6a64fd97c346d196fda0bf02499af6a0ef6ec0cf11bf6"
+    }
+  }
+}
