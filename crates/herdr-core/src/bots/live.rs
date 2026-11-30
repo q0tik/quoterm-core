@@ -338,6 +338,17 @@ fn introduction(core: &Core, c: &Conv) -> String {
             tag.push_str(&format!(" {key}=\"{v}\""));
         }
     }
+    // A direct conversation started over points to the one before it.
+    let previous = core.mail.read(|book| {
+        book.threads()
+            .filter(|t| t.bot.as_deref() == Some(c.bot.as_str()) && t.kind.as_deref() == Some("direct"))
+            .filter(|t| t.id != c.thread && t.labels.get("archived").is_some_and(|a| a == "1"))
+            .max_by_key(|t| t.created_ms)
+            .map(|t| t.id.clone())
+    });
+    if let Some(previous) = previous.filter(|_| c.kind == "direct") {
+        tag.push_str(&format!(" previous=\"{} mail ls --thread {previous}\"", crate::mail::CLI));
+    }
     format!(
         "{tag} history=\"{} mail ls --thread {}\">You lead this conversation. Its mail is typed in here; \
          answer each message with {} mail reply.</hc>",

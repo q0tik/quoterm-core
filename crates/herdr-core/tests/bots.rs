@@ -276,6 +276,8 @@ fn restarting_direct_archives_it_and_opens_a_fresh_one() {
         (Some("th2"), Some("direct"), Some("live"))
     );
     assert!(!live(&s, &old));
+    let new = fresh["terminal"].as_str().unwrap().to_string();
+    wait_until("its introduction", || text(&s, &new).contains("previous=\"hc mail ls --thread th1\""));
     let th1 = &s.json(&["mail", "ls", "--thread", "th1"])["threads"][0];
     assert_eq!(th1["labels"]["archived"], "1");
     let convs: Vec<String> = s.json(&["bots", "show", "cto"])["conversations"]

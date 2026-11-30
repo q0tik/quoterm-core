@@ -108,6 +108,7 @@ hc bots show cto --json      # one bot, with its routines
 hc bots wake cto th13        # start its terminal now
 hc bots restart cto th13     # a fresh agent, no resume
 hc bots restart cto th7      # on direct: a new direct conversation, th7 archived
+                             # (its agent is told: previous="hc mail ls --thread th7")
 ```
 
 `state`: `live`, `asleep`, `waking`, `busy` (no room yet), `paused`.
