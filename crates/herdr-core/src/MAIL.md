@@ -42,9 +42,12 @@ It comes as your input, tagged:
 - `owed="1"`: your turn ended without an answer or ack, so it comes once more.
   If you did the work, only answer or ack it. Unanswered at your next turn's
   end, or 10 minutes on, it is forgotten: the owner sees it, an agent that sent
-  it is told. `blocked` owes nothing yet; `idle` and `error` owe without retyping.
+  it is told. Forgotten, it is not typed again, even when your conversation
+  wakes, until the owner nudges it. `blocked` owes nothing yet; `idle` and
+  `error` owe without retyping. An answer you get (`re=`) is owed nothing.
 - `from="mail"`: a notice from the core (a message of yours bounced, or went
-  unanswered). Ack it.
+  unanswered). Ack it. A sleeping conversation is not woken for one: it gets it
+  at its next wake.
 - `re="m40"`: this message answers your `m40`.
 
 Long answers: `hc mail reply m42 < answer.txt` (an id alone reads the answer

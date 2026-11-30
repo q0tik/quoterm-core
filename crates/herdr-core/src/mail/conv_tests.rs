@@ -293,3 +293,40 @@ fn the_cores_bot_labels_are_reserved() {
     }
     assert!(super::reserved(&labels("card")).is_ok());
 }
+
+#[test]
+fn forgotten_mail_is_not_typed_again_until_the_owner_nudges_it() {
+    let mut book = Book::default();
+    let task = bound(&mut book, "cto", "task", "t21");
+    let mut m = post(&mut book, OWNER, &task, None, false).unwrap();
+    // Owed and forgotten, then put back in the queue when its conversation slept and woke.
+    (m.attempts, m.owed_ms, m.forgotten_ms) = (2, Some(2), Some(3));
+    book.apply(Change { messages: vec![m.clone()], ..Default::default() });
+    let bots = super::super::Bots { known: KNOWN, why: &|_| None };
+    let plan = book.plan(&[seen(21)], &Default::default(), &bots, 4);
+    assert!(plan.to_type.is_empty(), "a wake must not type it again");
+    assert_eq!(plan.change.messages[0].why.as_deref(), Some(super::super::FORGOTTEN));
+    book.apply(plan.change);
+    let (_, change) = book.nudge(&m.id, 5).unwrap();
+    book.apply(change);
+    let plan = book.plan(&[seen(21)], &Default::default(), &bots, 6);
+    assert_eq!(plan.to_type.iter().map(|(t, m, _)| (*t, m.id.clone())).collect::<Vec<_>>(), [(21, m.id)]);
+}
+
+#[test]
+fn a_notice_waits_for_a_sleeping_conversation_without_waking_it() {
+    let mut book = Book::default();
+    let task = bound(&mut book, "cto", "task", "t21");
+    let th = parse(&task).unwrap().1.unwrap().to_string();
+    let change = book.unbind(&th, None, 2);
+    book.apply(change);
+    let (notice, change) = book.notice(&task, &th, "t20 ended its turn without answering m4", 3).unwrap();
+    book.apply(change);
+    let bots = super::super::Bots { known: KNOWN, why: &|_| None };
+    let plan = book.plan(&[], &Default::default(), &bots, 4);
+    assert!(plan.wake.is_empty(), "a notice does not wake it");
+    post(&mut book, OWNER, &task, None, false).unwrap();
+    let plan = book.plan(&[], &Default::default(), &bots, 5);
+    assert_eq!(plan.wake, [task.clone()], "mail that asks something does");
+    assert_eq!(book.message(&notice.id).unwrap().state, Stage::Queued, "the notice waits for that wake");
+}

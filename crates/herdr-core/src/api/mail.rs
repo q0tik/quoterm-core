@@ -141,7 +141,12 @@ pub(super) async fn mail_nudge(core: Ctx<'_>, p: MailNudgeParams) -> Result<Mess
     if me(core, p.caller.as_deref())? != OWNER {
         return Err(owner_only("asks again"));
     }
-    core.mail.change(core, |book| book.nudge(&p.id, now_ms()))
+    let m = core.mail.change(core, |book| book.nudge(&p.id, now_ms()))?;
+    // Asked again, it is typed once more: a sleeping conversation wakes for it.
+    if crate::bots::split(&m.to).is_some() {
+        crate::bots::want(core, &m.to);
+    }
+    Ok(m)
 }
 
 pub(super) async fn mail_digest(core: Ctx<'_>, _: Empty) -> Result<crate::owed::Digest, RpcError> {

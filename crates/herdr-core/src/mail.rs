@@ -32,6 +32,8 @@ pub const NOTICE: &str = "mail";
 /// The first line of a message typed again because a turn ended without answering it.
 pub const OWED_LINE: &str =
     "You ended your turn without answering this. If you already did the work, only reply or ack it; don't do it again.";
+/// Why forgotten mail waits instead of being typed again.
+pub const FORGOTTEN: &str = "forgotten: it waits for the owner";
 /// Longer text goes in a file; send its path.
 pub const MAX_TEXT: usize = 16 * 1024;
 
@@ -664,7 +666,8 @@ impl Book {
                             plan.change.messages.push(m);
                             continue;
                         }
-                        if m.attempts == 0 {
+                        // A notice from the core waits for the next wake rather than cause one.
+                        if m.attempts == 0 && m.from != NOTICE {
                             plan.wake.push(m.to.clone());
                         }
                         let why = (bots.why)(&m.to).unwrap_or("waking");
@@ -692,6 +695,14 @@ impl Book {
                 if t.program.is_some_and(|now| now.replaced(m.into)) {
                     m.state = Stage::Queued;
                     m.why = Some("its program restarted before reading it".into());
+                    plan.change.messages.push(m);
+                }
+                continue;
+            }
+            // Forgotten, it is not typed again (a wake would type it each time): `mail nudge` types it once.
+            if m.forgotten_ms.is_some() {
+                if m.why.as_deref() != Some(FORGOTTEN) {
+                    m.why = Some(FORGOTTEN.into());
                     plan.change.messages.push(m);
                 }
                 continue;
