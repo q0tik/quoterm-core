@@ -256,15 +256,17 @@
         "type": "object"
       },
       "Digest": {
-        "description": "`hc mail digest`: what has waited for the owner more than a day.",
+        "description": "`hc mail digest`: what has waited for the owner more than a day, per bot.",
         "properties": {
           "bots": {
+            "description": "Bots with something waiting, by id.",
             "items": {
               "$ref": "#/components/schemas/DigestBot"
             },
             "type": "array"
           },
           "since_ms": {
+            "description": "Older than this.",
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
@@ -282,21 +284,21 @@
             "type": "string"
           },
           "forgotten": {
-            "description": "Messages to it it forgot to answer.",
+            "description": "Mail it forgot to answer, still unanswered.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "needs_you": {
-            "description": "Items waiting for the owner (empty until items are merged).",
+            "description": "Its items waiting for the owner (empty until items are in).",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "to_owner_unread": {
-            "description": "Its messages to the owner the owner has not read.",
+            "description": "Its mail to the owner, neither read nor answered.",
             "items": {
               "type": "string"
             },

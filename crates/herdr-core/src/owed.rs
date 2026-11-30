@@ -152,7 +152,7 @@ fn forgotten_after() -> u64 {
     FORGOTTEN_AFTER_MS
 }
 
-/// What has waited for the owner more than a day, per bot (bots.md §11.3).
+/// `hc mail digest`: what has waited for the owner more than a day, per bot.
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, Default, PartialEq)]
 pub struct Digest {
     /// Older than this.
