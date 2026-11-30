@@ -12,6 +12,7 @@ pub mod foreground;
 pub mod holder;
 pub mod holder_proto;
 pub mod input;
+pub mod items;
 mod kept;
 pub mod keys;
 pub mod locale;

@@ -25,6 +25,9 @@ Talk to programs
   mail send|reply|ack|ls|label|nudge|digest
                               messages kept until read, answers back in their
                               conversation (--skill: Mail)
+  item add|ls|show|ask|answer|done|...
+                              work cards for the owner, questions it answers
+                              (hc item --help)
   bots [show|wake|restart]    bots: a folder, a conversation per piece of work
   routines [run|login]        bots' routines on a schedule; login on: start the
                               core at login so they run with the app closed

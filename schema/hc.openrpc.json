@@ -1,6 +1,95 @@
 {
   "components": {
     "schemas": {
+      "AgentView": {
+        "description": "An item's agent as read now.",
+        "properties": {
+          "address": {
+            "description": "`t7`, or a bot's conversation (`bot:cto#th13`).",
+            "type": "string"
+          },
+          "bot": {
+            "description": "The bot (`cto`), for a bot's items only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "live": {
+            "description": "Mail can still reach it: its terminal runs, or its bot is there (asleep counts).",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "`t7 release`, or a bot's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "name",
+          "live"
+        ],
+        "type": "object"
+      },
+      "Answer": {
+        "description": "The owner's answer to one question: an option (from 1), their own text, or both.",
+        "properties": {
+          "pick": {
+            "default": [],
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "question": {
+            "description": "`q1`.",
+            "type": "string"
+          },
+          "text": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "type": "object"
+      },
+      "Asked": {
+        "description": "A question as asked: its options are numbered from 1.",
+        "properties": {
+          "options": {
+            "default": [],
+            "description": "At most 8; none means a text answer only.",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "One line, at most 500 characters.",
+            "type": "string"
+          },
+          "recommended": {
+            "description": "The option suggested (from 1).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
       "AttachResult": {
         "properties": {
           "automatic_input": {
@@ -150,6 +239,25 @@
           "all"
         ],
         "type": "string"
+      },
+      "Choice": {
+        "description": "One choice of a question.",
+        "properties": {
+          "detail": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object"
       },
       "ConversationView": {
         "properties": {
@@ -400,6 +508,325 @@
         "type": "object"
       },
       "Empty": {
+        "type": "object"
+      },
+      "EventView": {
+        "description": "What an event did.",
+        "oneOf": [
+          {
+            "properties": {
+              "data": {
+                "properties": {
+                  "agent": {
+                    "description": "Its agent: a terminal (`t7`) or a bot's conversation (`bot:cto#th13`).",
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "done_means": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "in": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "$ref": "#/components/schemas/Status2"
+                  },
+                  "terminal": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "thread": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title",
+                  "status",
+                  "agent"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "const": "created",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Fields changed; an empty string clears one.",
+            "properties": {
+              "data": {
+                "properties": {
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "done_means": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "kind": {
+                "const": "edited",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "data": {
+                "properties": {
+                  "cause": {
+                    "description": "set, ask, answer, done, cancel or reopen.",
+                    "type": "string"
+                  },
+                  "from": {
+                    "$ref": "#/components/schemas/Status2"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "to": {
+                    "$ref": "#/components/schemas/Status2"
+                  },
+                  "withdrew": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to",
+                  "cause"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "const": "status",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "data": {
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "const": "comment",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The questions' text is in the item's `questions`.",
+            "properties": {
+              "data": {
+                "properties": {
+                  "context": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "questions": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "withdrew": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "questions"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "const": "ask",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "data": {
+                "properties": {
+                  "answers": {
+                    "items": {
+                      "$ref": "#/components/schemas/Answer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "answers"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "const": "answer",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "data": {
+                "properties": {
+                  "added": {
+                    "items": {
+                      "$ref": "#/components/schemas/LinkRef"
+                    },
+                    "type": "array"
+                  },
+                  "removed": {
+                    "items": {
+                      "$ref": "#/components/schemas/LinkRef"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "kind": {
+                "const": "link",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "data"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "at_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "by": {
+            "description": "The agent's address, or `owner`.",
+            "type": "string"
+          },
+          "id": {
+            "description": "`e44`, never again on this core.",
+            "type": "string"
+          },
+          "item": {
+            "description": "`i12`.",
+            "type": "string"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a write's first event, when the write sent mail."
+          },
+          "write": {
+            "description": "The write it is part of (its first event's id).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item",
+          "by",
+          "at_ms",
+          "write"
+        ],
         "type": "object"
       },
       "ExecResult": {
@@ -706,6 +1133,345 @@
         ],
         "type": "object"
       },
+      "ItemAddResult": {
+        "properties": {
+          "conversation": {
+            "description": "A bot's item: its task conversation (`bot:cto#th13`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventView"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemView"
+          },
+          "terminal": {
+            "description": "A bot's item: the terminal leading its conversation, if one is up.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "events"
+        ],
+        "type": "object"
+      },
+      "ItemAnswerResult": {
+        "properties": {
+          "duplicate": {
+            "description": "Every question named was already answered: this is that answer's mail, nothing new was written.",
+            "type": "boolean"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventView"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemView"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item",
+          "events",
+          "duplicate"
+        ],
+        "type": "object"
+      },
+      "ItemAskResult": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventView"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemView"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions": {
+            "description": "The questions asked (`q2`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "events",
+          "questions"
+        ],
+        "type": "object"
+      },
+      "ItemListResult": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ItemShowResult": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventView"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemView"
+          }
+        },
+        "required": [
+          "item",
+          "events"
+        ],
+        "type": "object"
+      },
+      "ItemSummary": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentView"
+          },
+          "closed_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_event": {
+            "$ref": "#/components/schemas/LastEvent"
+          },
+          "links": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open_questions": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "returned": {
+            "description": "The owner's last mail to it bounced: its agent left after it was sent.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status2"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "agent",
+          "version",
+          "open_questions",
+          "links",
+          "returned",
+          "created_ms",
+          "updated_ms",
+          "last_event"
+        ],
+        "type": "object"
+      },
+      "ItemView": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentView"
+          },
+          "closed_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "done_means": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_event": {
+            "$ref": "#/components/schemas/LastEvent"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": "array"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/Question"
+            },
+            "type": "array"
+          },
+          "returned": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status2"
+          },
+          "thread": {
+            "description": "Its mail's thread: `--in`, or set by its first mail.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "agent",
+          "origin",
+          "version",
+          "questions",
+          "links",
+          "returned",
+          "created_ms",
+          "updated_ms",
+          "last_event"
+        ],
+        "type": "object"
+      },
+      "ItemWriteResult": {
+        "properties": {
+          "events": {
+            "description": "What this call wrote (none: nothing changed).",
+            "items": {
+              "$ref": "#/components/schemas/EventView"
+            },
+            "type": "array"
+          },
+          "item": {
+            "$ref": "#/components/schemas/ItemView"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MailRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's writes: the mail its agent gets. Null for an agent's."
+          }
+        },
+        "required": [
+          "item",
+          "events"
+        ],
+        "type": "object"
+      },
       "KeysResult": {
         "properties": {
           "status": {
@@ -722,6 +1488,72 @@
         },
         "required": [
           "turn"
+        ],
+        "type": "object"
+      },
+      "LastEvent": {
+        "description": "The last event worth showing, as one line.",
+        "properties": {
+          "at_ms": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "by",
+          "at_ms",
+          "text"
+        ],
+        "type": "object"
+      },
+      "Link": {
+        "properties": {
+          "event": {
+            "description": "The event that added it.",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "event"
+        ],
+        "type": "object"
+      },
+      "LinkRef": {
+        "description": "A link as given: `url` (http or https) or `text` (anything else on one line).",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
         ],
         "type": "object"
       },
@@ -984,6 +1816,38 @@
         ],
         "type": "object"
       },
+      "MailRef": {
+        "description": "The mail a write of the owner's made: `owed` (not yet made, it will be),\na mail state (queued, delivering, delivered, read, bounced) or `none` (why: none could go).",
+        "properties": {
+          "attempts": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "MailReplyResult": {
         "properties": {
           "duplicate": {
@@ -1182,6 +2046,26 @@
           }
         ]
       },
+      "Origin": {
+        "description": "Where its agent was when it was added.",
+        "properties": {
+          "in": {
+            "description": "The message or thread it was added from (`add --in`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "terminal": {
+            "description": "The terminal it was added from (none when the owner added it for a bot).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Program": {
         "description": "The agent a message was typed into: the terminal's program (its root) and\nthe foreground process that reported status. Either changing means it may\nnever have read it: the root restarted, or an agent under a shell ended and\nanother began (`while :; do claude; done` too, where the shell never comes\nback in front, and where, without job control, it never leaves the group).",
         "properties": {
@@ -1265,6 +2149,78 @@
         ],
         "type": "object"
       },
+      "Question": {
+        "description": "A question as asked: its options are numbered from 1.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "description": "The `ask` event.",
+            "type": "string"
+          },
+          "id": {
+            "description": "`q1`, numbered within its item.",
+            "type": "string"
+          },
+          "options": {
+            "default": [],
+            "description": "At most 8; none means a text answer only.",
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "type": "array"
+          },
+          "prompt": {
+            "description": "One line, at most 500 characters.",
+            "type": "string"
+          },
+          "recommended": {
+            "description": "The option suggested (from 1).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/QuestionState"
+          },
+          "withdrawn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Withdrawal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "event",
+          "prompt",
+          "state"
+        ],
+        "type": "object"
+      },
+      "QuestionState": {
+        "enum": [
+          "open",
+          "answered",
+          "withdrawn"
+        ],
+        "type": "string"
+      },
       "ReadResult": {
         "properties": {
           "complete": {
@@ -1301,6 +2257,33 @@
         },
         "required": [
           "removed"
+        ],
+        "type": "object"
+      },
+      "Reply": {
+        "properties": {
+          "event": {
+            "description": "The event that answered it.",
+            "type": "string"
+          },
+          "pick": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "event",
+          "pick"
         ],
         "type": "object"
       },
@@ -1835,6 +2818,17 @@
         ],
         "type": "object"
       },
+      "Status2": {
+        "enum": [
+          "planned",
+          "in-progress",
+          "waiting",
+          "needs-you",
+          "done",
+          "cancelled"
+        ],
+        "type": "string"
+      },
       "StatusResult": {
         "properties": {
           "core": {
@@ -2361,6 +3355,22 @@
           "reason",
           "turn",
           "children"
+        ],
+        "type": "object"
+      },
+      "Withdrawal": {
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "why": {
+            "description": "`replaced` (ask --replace) or `closed` (done, cancelled).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "why"
         ],
         "type": "object"
       }
@@ -5745,6 +6755,1216 @@
         "name": "result",
         "schema": {
           "$ref": "#/components/schemas/RoutineRun"
+        }
+      }
+    },
+    {
+      "description": "Add an item: a card of your work the owner sees, planned or in-progress. Its mail goes to you, in the thread of `in` (a message or thread) or of its first mail. The owner adds one only for a bot (`bot`): it gets its own task conversation.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "owner_only"
+          },
+          "message": "owner_only"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "unavailable"
+          },
+          "message": "unavailable"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.add",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The owner adds it for a bot (`cto`): it gets its own task conversation.",
+          "name": "bot",
+          "required": false,
+          "schema": {
+            "description": "The owner adds it for a bot (`cto`): it gets its own task conversation.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Markdown, at most 20 000 characters.",
+          "name": "description",
+          "required": false,
+          "schema": {
+            "description": "Markdown, at most 20 000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "When it can be closed.",
+          "name": "done_means",
+          "required": false,
+          "schema": {
+            "description": "When it can be closed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "The message (`m42`) or thread (`th7`) it comes from: its mail goes in that thread.",
+          "name": "in",
+          "required": false,
+          "schema": {
+            "description": "The message (`m42`) or thread (`th7`) it comes from: its mail goes in that thread.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Links: a URL (http, https) or a line of text (`PR #7`, a path, a branch).",
+          "name": "links",
+          "required": false,
+          "schema": {
+            "description": "Links: a URL (http, https) or a line of text (`PR #7`, a path, a branch).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "planned (the default) or in-progress.",
+          "name": "status",
+          "required": false,
+          "schema": {
+            "description": "planned (the default) or in-progress.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "One line, at most 200 characters.",
+          "name": "title",
+          "required": true,
+          "schema": {
+            "description": "One line, at most 200 characters.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemAddResult"
+        }
+      }
+    },
+    {
+      "description": "Items, needs-you first, then in-progress, waiting, planned and closed; newest first in each. An agent's own by default (a bot's: every conversation's), the owner's all; open ones and those closed in the last `closed_days` (7).",
+      "errors": [
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        }
+      ],
+      "name": "item.list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "Whose: a terminal (`t7`, a name), a bot's conversation (`bot:cto#th13`) or every one of a bot (`bot:cto`).",
+          "name": "agent",
+          "required": false,
+          "schema": {
+            "description": "Whose: a terminal (`t7`, a name), a bot's conversation (`bot:cto#th13`) or every one of a bot (`bot:cto`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Every closed item too, however old.",
+          "name": "all",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Every closed item too, however old.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Closed items of the last N days (default 7; 0: none).",
+          "name": "closed_days",
+          "required": false,
+          "schema": {
+            "description": "Closed items of the last N days (default 7; 0: none).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Everyone's (an agent sees its own by default, the owner everyone's).",
+          "name": "everyone",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Everyone's (an agent sees its own by default, the owner everyone's).",
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Only items waiting for the owner (= --status needs-you).",
+          "name": "needs_you",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Only items waiting for the owner (= --status needs-you).",
+            "type": "boolean"
+          }
+        },
+        {
+          "description": "Only these statuses (overrides --all and --closed-days).",
+          "name": "status",
+          "required": false,
+          "schema": {
+            "description": "Only these statuses (overrides --all and --closed-days).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemListResult"
+        }
+      }
+    },
+    {
+      "description": "One item with its events (after one, with `after`) and the state of each mail the owner's writes sent. Reading marks nothing read.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        }
+      ],
+      "name": "item.show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "Only events after this one (`e41`).",
+          "name": "after",
+          "required": false,
+          "schema": {
+            "description": "Only events after this one (`e41`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "The item (`i12` or `12`).",
+          "name": "id",
+          "required": true,
+          "schema": {
+            "description": "The item (`i12` or `12`).",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemShowResult"
+        }
+      }
+    },
+    {
+      "description": "Its agent changes its fields or status (waiting needs a note, cancelled a reason, needs-you a comment or an open question); a closed item reopens as planned or in-progress. Nothing changed writes nothing.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_yours"
+          },
+          "message": "not_yours"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "closed"
+          },
+          "message": "closed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.set",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "A comment written with it, before the status.",
+          "name": "comment",
+          "required": false,
+          "schema": {
+            "description": "A comment written with it, before the status.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "An empty one clears it.",
+          "name": "description",
+          "required": false,
+          "schema": {
+            "description": "An empty one clears it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "done_means",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Write only if the item is still at this version.",
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "description": "Write only if the item is still at this version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Waiting: what for. Done: the outcome. One line, at most 200 characters.",
+          "name": "note",
+          "required": false,
+          "schema": {
+            "description": "Waiting: what for. Done: the outcome. One line, at most 200 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "Cancelled: why.",
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "description": "Cancelled: why.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "planned, in-progress, waiting (with --note), needs-you (with --comment or an open question),\ndone or cancelled (with --reason). A closed item reopens as planned or in-progress.",
+          "name": "status",
+          "required": false,
+          "schema": {
+            "description": "planned, in-progress, waiting (with --note), needs-you (with --comment or an open question),\ndone or cancelled (with --reason). A closed item reopens as planned or in-progress.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "title",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemWriteResult"
+        }
+      }
+    },
+    {
+      "description": "A comment by its agent, or by the owner: theirs goes to the agent as one message.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_yours"
+          },
+          "message": "not_yours"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.comment",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "At most 16 KiB.",
+          "name": "text",
+          "required": false,
+          "schema": {
+            "default": "",
+            "description": "At most 16 KiB.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemWriteResult"
+        }
+      }
+    },
+    {
+      "description": "Its agent asks the owner up to 5 questions, each with up to 8 options or none (a text answer); the item needs the owner until they are answered. Open questions stay open unless `replace`.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_yours"
+          },
+          "message": "not_yours"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "closed"
+          },
+          "message": "closed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.ask",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "description": "What the owner should know first (`--comment` on the command line).",
+          "name": "context",
+          "required": false,
+          "schema": {
+            "description": "What the owner should know first (`--comment` on the command line).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "The questions, at most 5.",
+          "name": "questions",
+          "required": false,
+          "schema": {
+            "default": [],
+            "description": "The questions, at most 5.",
+            "items": {
+              "$ref": "#/components/schemas/Asked"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "Withdraw the item's open questions (else they stay open).",
+          "name": "replace",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Withdraw the item's open questions (else they stay open).",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemAskResult"
+        }
+      }
+    },
+    {
+      "description": "The owner answers questions (an option, their own text, or both): one write, one message to its agent. All of them already answered: the same answer again (duplicate). Its agent gone: nothing is written (finished).",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "owner_only"
+          },
+          "message": "owner_only"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "closed"
+          },
+          "message": "closed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "withdrawn"
+          },
+          "message": "withdrawn"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "answered"
+          },
+          "message": "answered"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "finished"
+          },
+          "message": "finished"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.answer",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "One answer per question.",
+          "name": "answers",
+          "required": false,
+          "schema": {
+            "default": [],
+            "description": "One answer per question.",
+            "items": {
+              "$ref": "#/components/schemas/Answer"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemAnswerResult"
+        }
+      }
+    },
+    {
+      "description": "Its agent adds links (a URL, or a line of text such as a PR number or a path), or removes them.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_yours"
+          },
+          "message": "not_yours"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "closed"
+          },
+          "message": "closed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.link",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "URLs (http, https) or lines of text (`PR #7`).",
+          "name": "refs",
+          "required": true,
+          "schema": {
+            "description": "URLs (http, https) or lines of text (`PR #7`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "description": "Remove them instead.",
+          "name": "remove",
+          "required": false,
+          "schema": {
+            "default": false,
+            "description": "Remove them instead.",
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemWriteResult"
+        }
+      }
+    },
+    {
+      "description": "Close it as done (its agent, or the owner: then its agent is told). Open questions are withdrawn.",
+      "errors": [
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_yours"
+          },
+          "message": "not_yours"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "closed"
+          },
+          "message": "closed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.done",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "The outcome, one line.",
+          "name": "note",
+          "required": false,
+          "schema": {
+            "description": "The outcome, one line.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemWriteResult"
+        }
+      }
+    },
+    {
+      "description": "Close it as cancelled, with a reason (its agent, or the owner: then its agent is told). Open questions are withdrawn.",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "usage"
+          },
+          "message": "usage"
+        },
+        {
+          "code": -32602,
+          "data": {
+            "kind": "invalid_params"
+          },
+          "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_yours"
+          },
+          "message": "not_yours"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_an_agent"
+          },
+          "message": "not_an_agent"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "closed"
+          },
+          "message": "closed"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "conflict"
+          },
+          "message": "conflict"
+        },
+        {
+          "code": -32603,
+          "data": {
+            "kind": "internal"
+          },
+          "message": "internal"
+        }
+      ],
+      "name": "item.cancel",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "caller",
+          "required": false,
+          "schema": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "expected_version",
+          "required": false,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        {
+          "name": "id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Why, one line.",
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": "",
+            "description": "Why, one line.",
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ItemWriteResult"
         }
       }
     },

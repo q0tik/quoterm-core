@@ -14,6 +14,7 @@ use std::io::{IsTerminal, Read};
 
 mod bots;
 mod file;
+mod items;
 mod machine;
 mod mail;
 mod output;
@@ -86,6 +87,12 @@ enum Cmd {
     Mail {
         #[command(subcommand)]
         action: mail::MailCmd,
+    },
+    /// Items: work cards for the owner, with questions the owner answers: add, ls, show, ask, done...
+    #[command(after_help = include_str!("ITEMS.md"))]
+    Item {
+        #[command(subcommand)]
+        action: items::ItemCmd,
     },
     /// Bots: named agents with a folder, a conversation per piece of work, and routines.
     Bots {
@@ -666,6 +673,7 @@ fn run(cmd: Option<Cmd>, json: bool, asked: bool) -> Result<Option<Out>, RpcErro
         Cmd::Update { from: Some(from), force, .. } => update(&paths, &from, force)?,
         Cmd::Machine { action } => machine(&paths, action, call)?,
         Cmd::Mail { action } => mail::mail(action, call)?,
+        Cmd::Item { action } => items::item(action, call)?,
         Cmd::Bots { action } => bots::bots(action, call)?,
         Cmd::Routines { params, action } => routines::routines(params, action, call)?,
         Cmd::File { action } => match file(action, asked, call)? {
@@ -877,6 +885,16 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("mail label", "mail.label"),
     ("mail nudge", "mail.nudge"),
     ("mail digest", "mail.digest"),
+    ("item add", "item.add"),
+    ("item ls", "item.list"),
+    ("item show", "item.show"),
+    ("item set", "item.set"),
+    ("item comment", "item.comment"),
+    ("item ask", "item.ask"),
+    ("item answer", "item.answer"),
+    ("item link", "item.link"),
+    ("item done", "item.done"),
+    ("item cancel", "item.cancel"),
     ("bots", "bots.list"),
     ("bots show", "bots.show"),
     ("bots wake", "bots.wake"),

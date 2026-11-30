@@ -31,6 +31,7 @@ pub const IDENTITY_VARS: &[&str] = &["TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSI
 
 mod bots;
 mod doc;
+mod items;
 mod mail;
 mod put;
 mod routines;
@@ -38,6 +39,7 @@ mod run;
 mod types;
 use bots::*;
 use doc::*;
+use items::*;
 use mail::*;
 use put::*;
 pub use put::{begin_read, forget_puts};
@@ -201,6 +203,36 @@ methods! { Ctx<'_>;
     "routines.run" => routines_run, crate::routines::RoutineRunParams => crate::routines::RoutineRun,
         "Run a routine now (`cto/weekly-audit`), whatever its schedule: its launch message from the owner into the routine's own conversation.",
         errors ["not_found", "invalid_routine", "invalid_params", "unavailable", "internal"];
+    "item.add" => item_add, crate::items::types::ItemAddParams => crate::items::types::ItemAddResult,
+        "Add an item: a card of your work the owner sees, planned or in-progress. Its mail goes to you, in the thread of `in` (a message or thread) or of its first mail. The owner adds one only for a bot (`bot`): it gets its own task conversation.",
+        errors ["usage", "invalid_params", "not_found", "not_an_agent", "owner_only", "unavailable", "internal"];
+    "item.list" => item_list, crate::items::types::ItemListParams => crate::items::types::ItemListResult,
+        "Items, needs-you first, then in-progress, waiting, planned and closed; newest first in each. An agent's own by default (a bot's: every conversation's), the owner's all; open ones and those closed in the last `closed_days` (7).",
+        errors ["invalid_params", "not_found", "not_an_agent"];
+    "item.show" => item_show, crate::items::types::ItemShowParams => crate::items::types::ItemShowResult,
+        "One item with its events (after one, with `after`) and the state of each mail the owner's writes sent. Reading marks nothing read.",
+        errors ["not_found", "invalid_params"];
+    "item.set" => item_set, crate::items::types::ItemSetParams => crate::items::types::ItemWriteResult,
+        "Its agent changes its fields or status (waiting needs a note, cancelled a reason, needs-you a comment or an open question); a closed item reopens as planned or in-progress. Nothing changed writes nothing.",
+        errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
+    "item.comment" => item_comment, crate::items::types::ItemCommentParams => crate::items::types::ItemWriteResult,
+        "A comment by its agent, or by the owner: theirs goes to the agent as one message.",
+        errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "conflict", "internal"];
+    "item.ask" => item_ask, crate::items::types::ItemAskParams => crate::items::types::ItemAskResult,
+        "Its agent asks the owner up to 5 questions, each with up to 8 options or none (a text answer); the item needs the owner until they are answered. Open questions stay open unless `replace`.",
+        errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
+    "item.answer" => item_answer, crate::items::types::ItemAnswerParams => crate::items::types::ItemAnswerResult,
+        "The owner answers questions (an option, their own text, or both): one write, one message to its agent. All of them already answered: the same answer again (duplicate). Its agent gone: nothing is written (finished).",
+        errors ["usage", "invalid_params", "not_found", "owner_only", "closed", "withdrawn", "answered", "conflict", "finished", "not_an_agent", "internal"];
+    "item.link" => item_link, crate::items::types::ItemLinkParams => crate::items::types::ItemWriteResult,
+        "Its agent adds links (a URL, or a line of text such as a PR number or a path), or removes them.",
+        errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
+    "item.done" => item_done, crate::items::types::ItemDoneParams => crate::items::types::ItemWriteResult,
+        "Close it as done (its agent, or the owner: then its agent is told). Open questions are withdrawn.",
+        errors ["invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
+    "item.cancel" => item_cancel, crate::items::types::ItemCancelParams => crate::items::types::ItemWriteResult,
+        "Close it as cancelled, with a reason (its agent, or the owner: then its agent is told). Open questions are withdrawn.",
+        errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
     "machine.add" => machine_add, MachineAddParams => crate::machines::Machine,
         "Add another machine: dial it over ssh, check that hc answers there, and keep it under a name.",
         errors ["invalid_params", "name_taken", "already_added", "unreachable", "hc_missing", "incompatible"];

@@ -35,6 +35,9 @@ Talk to programs
   mail send|reply|ack|ls|label|nudge|digest
                               messages kept until read, answers back in their
                               conversation (--skill: Mail)
+  item add|ls|show|ask|answer|done|...
+                              work cards for the owner, questions it answers
+                              (hc item --help)
   bots [show|wake|restart]    bots: a folder, a conversation per piece of work
   routines [run|login]        bots' routines on a schedule; login on: start the
                               core at login so they run with the app closed
@@ -311,6 +314,298 @@ Options:
       --json               JSON output even in a terminal
       --timeout <TIMEOUT>  Seconds to watch for an effect (default 10)
   -h, --help               Print help
+```
+
+## hc item
+
+```text
+Items: work cards for the owner, with questions the owner answers: add, ls, show, ask, done...
+
+Usage: hc item [OPTIONS] <COMMAND>
+
+Commands:
+  add      Add an item for work the owner should see (the owner: only for a bot, --bot ID)
+  ls       Items: yours (the owner's: all), needs-you first; --everyone, --agent t7|bot:cto, --all
+  show     One item with its feed, its questions and the state of each mail it sent
+  set      Change your item: fields, status, a comment with it; reopen a closed one
+  comment  Comment on an item (the owner's comment goes to its agent as mail)
+  ask      Ask the owner: --ask Q --option A --option "B | why" --recommended 2, repeatable
+  answer   The owner answers: --question q1 --pick 2, or --text "...", repeatable
+  link     Link a URL or a line of text (PR #7, a path) to your item; --remove takes it off
+  done     Close an item as done, with an optional --note
+  cancel   Close an item as cancelled, with a --reason
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json  JSON output even in a terminal
+  -h, --help  Print help
+
+An item is a card of your work for the owner: a title, what "done" means, a
+status, a feed of what happened, questions with choices, and links. The core
+keeps it (`hc item ...`, kept on disk before each command returns). The owner
+sees items in their window and answers your questions there; each answer
+comes back to you as mail, in this terminal.
+
+Add one when the owner should see the work, or before you ask them anything:
+
+```sh
+hc item add --title "Release 1.4" --done-means "v1.4 tagged, CI green" --status in-progress
+hc item comment i12 --text "Report in report.md"     # or --text-file report.md
+hc item ask i12 --comment "Reviewer is out until Monday." \
+  --ask "Merge without the review?" --option "Merge now" --option "Wait | reviewer back Monday" --recommended 2
+hc item set i12 --status waiting --note "CI on macOS"
+hc item link i12 https://github.com/o/r/pull/7 "PR #7"
+hc item done i12 --note "v1.4 tagged"                # or: hc item cancel i12 --reason "..."
+```
+
+- Ask the owner with `hc item ask`, never as text on your screen and never by
+  `hc mail send owner`. Each `--option` and `--recommended` belongs to the
+  `--ask` before it; up to 5 questions, 8 options each; a question without
+  options takes a text answer. Earlier open questions stay open unless
+  `--replace`.
+- Statuses: planned, in-progress, waiting (with `--note`: what for),
+  needs-you (asking does it), done, cancelled (with `--reason`). The last
+  answer turns needs-you back to in-progress. A closed item takes comments,
+  and you reopen it with `--status in-progress`.
+- Every text flag has a `-file` twin (`--text-file F`, `-` for stdin).
+- `--expected-version N` (the version you read) writes only if nothing changed
+  meanwhile; else `conflict` (exit 12): read `hc item show i12 --after e45`
+  and decide again.
+- You write only your own items (`not_yours`); you read anyone's
+  (`hc item ls --everyone`, `--agent t7`, `hc item show i12`).
+
+## When the owner answers
+
+```text
+<hc mail="m57" from="owner" thread="th9" item="i12" show="hc item show i12" ack="hc mail ack m57">i12 "Release 1.4": the owner answered.
+q1 Merge without the review? → 2. Wait
+Status: in-progress, version 6. Nothing else is open.</hc>
+```
+
+Read the item (`show`), act on it, then run the `ack` command: only that marks
+it read. Until then a restart types it into your next program again
+(`again="2"`). `hc mail reply` does not take an item's mail: comment in the
+item instead. The owner's comments, and their done or cancel, come the same
+way.
+
+After you start, and after mail tagged `again`: `hc item ls` shows your open
+items and their questions.
+
+## For the owner
+
+Outside every terminal you are the owner: `hc item ls` shows everyone's,
+`hc item answer i12 --question q1 --pick 2` (or `--text "..."`, or both;
+repeat `--question` to answer several in one message), `hc item comment`,
+`done` and `cancel` reach the agent as mail. An agent whose terminal is gone
+takes no answer (`finished`, exit 11): cancel the item or mark it done. For a
+bot, the owner adds the item: `hc item add --bot cto --title "..."`.
+```
+
+## hc item add
+
+```text
+Add an item for work the owner should see (the owner: only for a bot, --bot ID)
+
+Usage: hc item add [OPTIONS] --title <TITLE>
+
+Options:
+      --json                       JSON output even in a terminal
+      --title <TITLE>              One line, at most 200 characters
+      --description <DESCRIPTION>  Markdown, at most 20 000 characters
+      --description-file <FILE>    
+      --done-means <DONE_MEANS>    When it can be closed
+      --done-means-file <FILE>     
+      --status <STATUS>            planned (the default) or in-progress
+      --in <ID>                    The message (`m42`) or thread (`th7`) it comes from: its mail goes in that thread
+      --bot <ID>                   The owner adds it for a bot (`cto`): it gets its own task conversation
+      --link <REF>                 Links: a URL (http, https) or a line of text (`PR #7`, a path, a branch)
+  -h, --help                       Print help
+```
+
+## hc item answer
+
+```text
+The owner answers: --question q1 --pick 2, or --text "...", repeatable
+
+Usage: hc item answer [OPTIONS] --question <QN> <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --json                  JSON output even in a terminal
+      --question <QN>         A question (`q1`); the --pick and --text after it answer it
+      --pick <N>              The choice (from 1)
+      --text <TEXT>           Your own answer
+      --text-file <FILE>      
+      --expected-version <N>  
+  -h, --help                  Print help
+```
+
+## hc item ask
+
+```text
+Ask the owner: --ask Q --option A --option "B | why" --recommended 2, repeatable
+
+Usage: hc item ask [OPTIONS] --ask <QUESTION> <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --comment <CONTEXT>          What the owner should know first (`--comment` on the command line)
+      --json                       JSON output even in a terminal
+      --comment-file <FILE>        
+      --ask <QUESTION>             A question (one line); the --option and --recommended after it are its own
+      --option <LABEL[ | DETAIL]>  A choice of the last --ask: "LABEL" or "LABEL | DETAIL" (at most 8)
+      --recommended <N>            The choice of the last --ask you suggest (from 1)
+      --replace                    Withdraw the item's open questions (else they stay open)
+      --expected-version <N>       
+  -h, --help                       Print help
+
+Notes:
+  Ask the owner here, never as text on screen or by mail: each --option and --recommended
+  belongs to the --ask before it. The answer comes back as mail (<hc mail=... item=...>):
+  read it with hc item show, act, then hc mail ack it.
+```
+
+## hc item cancel
+
+```text
+Close an item as cancelled, with a --reason
+
+Usage: hc item cancel [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --json                  JSON output even in a terminal
+      --reason <REASON>       Why, one line
+      --reason-file <FILE>    
+      --expected-version <N>  
+  -h, --help                  Print help
+```
+
+## hc item comment
+
+```text
+Comment on an item (the owner's comment goes to its agent as mail)
+
+Usage: hc item comment [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --json                  JSON output even in a terminal
+      --text <TEXT>           At most 16 KiB
+      --text-file <FILE>      
+      --expected-version <N>  
+  -h, --help                  Print help
+```
+
+## hc item done
+
+```text
+Close an item as done, with an optional --note
+
+Usage: hc item done [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --json                  JSON output even in a terminal
+      --note <NOTE>           The outcome, one line
+      --note-file <FILE>      
+      --expected-version <N>  
+  -h, --help                  Print help
+```
+
+## hc item link
+
+```text
+Link a URL or a line of text (PR #7, a path) to your item; --remove takes it off
+
+Usage: hc item link [OPTIONS] <ID> <REF>...
+
+Arguments:
+  <ID>      
+  <REF>...  URLs (http, https) or lines of text (`PR #7`)
+
+Options:
+      --json                  JSON output even in a terminal
+      --remove                Remove them instead
+      --expected-version <N>  
+  -h, --help                  Print help
+```
+
+## hc item ls
+
+```text
+Items: yours (the owner's: all), needs-you first; --everyone, --agent t7|bot:cto, --all
+
+Usage: hc item ls [OPTIONS]
+
+Options:
+      --agent <AGENT>    Whose: a terminal (`t7`, a name), a bot's conversation (`bot:cto#th13`) or every one of a bot (`bot:cto`)
+      --json             JSON output even in a terminal
+      --everyone         Everyone's (an agent sees its own by default, the owner everyone's)
+      --status <STATUS>  Only these statuses (overrides --all and --closed-days)
+      --all              Every closed item too, however old
+      --closed-days <N>  Closed items of the last N days (default 7; 0: none)
+      --needs-you        Only items waiting for the owner (= --status needs-you)
+  -h, --help             Print help
+```
+
+## hc item set
+
+```text
+Change your item: fields, status, a comment with it; reopen a closed one
+
+Usage: hc item set [OPTIONS] <ID>
+
+Arguments:
+  <ID>  
+
+Options:
+      --expected-version <N>       Write only if the item is still at this version
+      --json                       JSON output even in a terminal
+      --title <TITLE>              
+      --description <DESCRIPTION>  An empty one clears it
+      --description-file <FILE>    
+      --done-means <DONE_MEANS>    
+      --done-means-file <FILE>     
+      --status <STATUS>            planned, in-progress, waiting (with --note), needs-you (with --comment or an open question), done or cancelled (with --reason). A closed item reopens as planned or in-progress
+      --note <NOTE>                Waiting: what for. Done: the outcome. One line, at most 200 characters
+      --note-file <FILE>           
+      --reason <REASON>            Cancelled: why
+      --reason-file <FILE>         
+      --comment <COMMENT>          A comment written with it, before the status
+      --comment-file <FILE>        
+  -h, --help                       Print help
+
+Notes:
+  waiting needs --note (what it waits for), cancelled needs --reason, needs-you needs --comment
+  or an open question. A closed item reopens with --status planned or in-progress.
+  Pass --expected-version (the version you read) to write only if nothing changed meanwhile.
+```
+
+## hc item show
+
+```text
+One item with its feed, its questions and the state of each mail it sent
+
+Usage: hc item show [OPTIONS] <ID>
+
+Arguments:
+  <ID>  The item (`i12` or `12`)
+
+Options:
+      --after <EVENT>  Only events after this one (`e41`)
+      --json           JSON output even in a terminal
+  -h, --help           Print help
 ```
 
 ## hc keep
