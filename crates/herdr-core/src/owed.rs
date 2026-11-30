@@ -64,26 +64,30 @@ fn typed_by(m: &Message, by: u64) -> bool {
     m.typing_ms.is_some_and(|t| t <= by)
 }
 
-/// Mail `m.to` still owes an answer to, as far as it could know by `by`. A
+/// Mail `m.to` still owes an answer to, as far as it could know by `by`. An
+/// answer (`in_reply_to`) is owed nothing, help that came back included. A
 /// message passed on (`send --in`) is owed only once all the help it waits for
-/// has been typed back to it; the help itself is owed nothing. A mail item
-/// letter, kept out of `open_for`, is owed until acked.
+/// has been typed back to it. A mail item letter, kept out of `open_for`, is
+/// owed until acked.
 fn waits(book: &Book, m: &Message, by: u64) -> bool {
-    if m.from == NOTICE || !typed_by(m, by) {
+    if m.from == NOTICE || m.in_reply_to.is_some() || !typed_by(m, by) {
         return false;
     }
     match m.state {
-        Stage::Delivered => !help(book, m),
+        Stage::Delivered => true,
         Stage::Read => !m.passed_on.is_empty() && m.passed_on.iter().all(|p| helped(book, p, by)),
         _ => false,
     }
 }
 
-/// `m` answers a message its recipient passed another one on in.
-fn help(book: &Book, m: &Message) -> bool {
-    m.in_reply_to.as_deref().and_then(|r| book.message(r)).is_some_and(|asked| {
-        asked.from == m.to && book.messages().any(|o| o.to == m.to && o.passed_on.contains(&asked.id))
-    })
+/// Neither answered, acked nor bounced, in whatever state it is now (put back
+/// in the queue by a conversation's sleep too): what the owner sees as unanswered.
+fn unanswered(m: &Message) -> bool {
+    match m.state {
+        Stage::Answered | Stage::Bounced => false,
+        Stage::Read => !m.passed_on.is_empty(),
+        _ => true,
+    }
 }
 
 /// The help asked for in `passed` came back and was typed by `by`.
@@ -183,7 +187,7 @@ pub fn digest(book: &Book, now: u64) -> Digest {
     for m in book.messages() {
         let (bot, unread) = match (bot_of(&m.from), bot_of(&m.to)) {
             (Some(bot), _) if m.to == OWNER && m.state == Stage::Delivered && m.created_ms <= since_ms => (bot, true),
-            (_, Some(bot)) if m.forgotten_ms.is_some_and(|at| at <= since_ms) && waits(book, m, now) => (bot, false),
+            (_, Some(bot)) if m.forgotten_ms.is_some_and(|at| at <= since_ms) && unanswered(m) => (bot, false),
             _ => continue,
         };
         let entry = bots.entry(bot.into()).or_insert_with(|| DigestBot { bot: bot.into(), ..Default::default() });

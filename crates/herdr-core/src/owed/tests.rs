@@ -101,6 +101,18 @@ fn only_mail_typed_by_the_time_the_turn_began_and_still_unanswered_is_owed() {
 }
 
 #[test]
+fn an_answer_owes_nothing_and_tells_no_one() {
+    // A worker's answer to the bot ("R1: ack"): not a question, whatever the bot does with it.
+    let mut answer = mail(1, "t20", BOT, Stage::Delivered, Some(100));
+    answer.in_reply_to = Some("m0".into());
+    let mut owed_before = answer.clone();
+    (owed_before.id, owed_before.owed_ms) = ("m2".into(), Some(100));
+    let b = book(vec![answer, owed_before]);
+    assert_eq!(decide(&b, &end("done", 200), 300), vec![]);
+    assert_eq!(tick(&b, 100 + 60 * MIN), vec![]);
+}
+
+#[test]
 fn owed_at_the_next_end_of_a_turn_it_is_forgotten_and_its_sender_hears() {
     let mut from_owner = mail(1, OWNER, BOT, Stage::Delivered, Some(150));
     let mut from_agent = mail(2, "bot:qa#th4", BOT, Stage::Delivered, Some(150));
@@ -190,6 +202,8 @@ fn the_digest_lists_per_bot_what_has_waited_for_the_owner_more_than_a_day() {
         forgotten(6, "bot:cto#th2", old),
         forgotten(7, "bot:cto#th2", old + 1),
         Message { state: Stage::Answered, ..forgotten(8, "bot:cto#th2", old) },
+        Message { state: Stage::Queued, ..forgotten(9, "bot:cto#th2", old) }, // its conversation slept
+        Message { state: Stage::Read, ..forgotten(10, "bot:cto#th2", old) },  // acked
     ]);
     let digest = digest(&b, now);
     assert_eq!(digest.since_ms, old);
@@ -199,5 +213,5 @@ fn the_digest_lists_per_bot_what_has_waited_for_the_owner_more_than_a_day() {
         forgotten: forgotten.iter().map(|s| s.to_string()).collect(),
         needs_you: vec![],
     };
-    assert_eq!(digest.bots, vec![bot("cto", &["m2"], &["m6"]), bot("qa", &["m1"], &[])]);
+    assert_eq!(digest.bots, vec![bot("cto", &["m2"], &["m6", "m9"]), bot("qa", &["m1"], &[])]);
 }
