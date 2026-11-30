@@ -203,7 +203,8 @@ fn a_conversation_with_a_live_child_stays_awake_until_the_child_ends() {
     wait_message(&s, "m1", "delivered");
     as_(&s, &t, &["mail", "ack", "m1"]);
     let child = as_(&s, &t, &["run", "--bg", "--", "sleep", "60"])["address"].as_str().unwrap().to_string();
-    std::thread::sleep(Duration::from_millis(3000));
+    // Past the quiet time and a whole round of the bots task (5 s).
+    std::thread::sleep(Duration::from_millis(6500));
     assert_eq!(conversation(&s, "cto", "th1")["state"], "live", "a parent of a live worker stays");
     s.json(&["kill", &child]);
     wait_conv(&s, "cto", "th1", "asleep");
