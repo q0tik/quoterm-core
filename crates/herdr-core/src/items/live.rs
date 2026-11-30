@@ -58,18 +58,19 @@ fn bot_gone(st: &crate::runtime::State, agent: &str) -> Option<String> {
     (!crate::bots::known(st, bot)).then(|| format!("bot:{bot} was removed"))
 }
 
-/// Debug builds (tests) only: the core dies after a write is on disk, before
-/// its mail; or, when the trigger file says `before`, before the write.
-fn crash_point(before: bool) {
+/// Debug builds (tests) only: the core dies where the trigger file says. Empty:
+/// after a write is on disk, before its mail; `before`: before the write;
+/// `mail`: after its mail is made, before the line saying so.
+fn crash_point(at: &str) {
     #[cfg(debug_assertions)]
     if let Some(path) = std::env::var_os("HC_ITEMS_CRASH_AFTER_WRITE")
-        && std::fs::read_to_string(&path).is_ok_and(|s| (s.trim() == "before") == before)
+        && std::fs::read_to_string(&path).is_ok_and(|s| s.trim() == at)
         && std::fs::remove_file(&path).is_ok()
     {
         std::process::abort();
     }
     #[cfg(not(debug_assertions))]
-    let _ = before;
+    let _ = at;
 }
 
 /// Decide against the book, write the line, apply it; then its mail goes,
@@ -85,13 +86,13 @@ fn write<T>(
         return Ok((out, w, None));
     }
     let (book, journal) = &mut *guard;
-    crash_point(true);
+    crash_point("before");
     if let Err(e) = journal.append(&Record::Write(Box::new(w.clone()))) {
         book.burn(&w);
         return Err(RpcError::internal(format!("cannot save items: {e}")));
     }
     book.apply(&w);
-    crash_point(false);
+    crash_point("");
     let mut failed = None;
     if w.mail.is_some() {
         let item = item_number(&w.events[0].item).unwrap_or(0);
@@ -124,6 +125,7 @@ fn flush(core: &Core, guard: &mut Guard, item: Option<u32>) -> Result<(), String
             Err(e) if e.kind == "internal" => return Err(e.message),
             Err(e) => Sent { write: write.clone(), mail: None, thread: None, why: Some(e.message) },
         };
+        crash_point("mail");
         // Not saved: the next start sends it again under the same key, and mail returns the same message.
         if let Err(e) = journal.append(&Record::Sent(sent.clone())) {
             let _ = writeln!(io::stderr(), "core: items: cannot save that {write}'s mail went: {e}");

@@ -252,6 +252,32 @@ fn e4_a_crash_between_the_write_and_its_mail_sends_it_once_as_written() {
 }
 
 #[test]
+fn e4_a_crash_after_the_mail_before_its_sent_line_keeps_one_mail() {
+    let mut s = session();
+    let trigger = s.root.join("crash");
+    s.env.push(("HC_ITEMS_CRASH_AFTER_WRITE".into(), trigger.display().to_string()));
+    let t = agent(&s, &[]);
+    let id = asked(&s, &t, &["--ask", "Go?", "--option", "Yes", "--option", "No"]);
+    let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();
+    std::fs::write(&trigger, "mail").unwrap();
+    assert!(!s.hc(&["--json", "item", "answer", &id, "--question", "q1", "--pick", "1"]).status.success());
+    wait_until("core died after the mail", || !pid_alive(core));
+    // At start the outbox sends it again under its key: mail returns the message it made.
+    let write = show(&s, &id)["events"].as_array().unwrap().iter().find(|e| e["kind"] == "answer").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    wait_mail(&s, &id, &write, "delivered");
+    let sent = s.json(&["mail", "ls", "--thread", "th1"])["messages"].clone();
+    assert_eq!(sent.as_array().unwrap().len(), 1, "one mail: {sent}");
+    let m = sent[0]["id"].as_str().unwrap();
+    assert_eq!(mail(&s, &id, &write)["id"], m);
+    assert_eq!(journal(&s).matches("{\"sent\"").count(), 1);
+    pause();
+    assert_eq!(envelopes(&s, &t, &id), 1, "typed once");
+}
+
+#[test]
 fn e6_an_agent_gone_takes_no_answer_and_mail_it_left_comes_back() {
     let s = session();
     let t = agent(&s, &[]);
