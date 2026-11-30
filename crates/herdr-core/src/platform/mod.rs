@@ -2,6 +2,8 @@
 //! surface: connections, terminals, process trees, the console, files.
 //! Everything above it is shared.
 
+mod local_time;
+pub use local_time::utc_offset_secs;
 mod session;
 pub use session::{LoginSession, holder_current};
 
@@ -180,6 +182,8 @@ mod macos_bundle;
 #[cfg(target_os = "macos")]
 mod macos_launchd;
 #[cfg(target_os = "macos")]
+mod macos_login;
+#[cfg(target_os = "macos")]
 mod macos_responsibility;
 #[cfg(target_os = "macos")]
 mod macos_session;
@@ -203,6 +207,27 @@ pub fn logout_linger() -> (Option<bool>, Option<String>) {
 pub fn start_logout_linger() {
     #[cfg(target_os = "linux")]
     systemd::start_logout_linger();
+}
+
+/// The login item that starts this session's core when the user logs in (for
+/// bots' routines): `set` Some(true) installs it, Some(false) removes it, None
+/// reports it; `dry_run` changes nothing and shows what would be done.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn login_agent(
+    paths: &crate::paths::Paths,
+    set: Option<bool>,
+    dry_run: bool,
+) -> Result<serde_json::Value, crate::rpc::RpcError> {
+    #[cfg(target_os = "macos")]
+    {
+        macos_login::agent(paths, set, dry_run)
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err(crate::rpc::RpcError::new(
+        "unsupported",
+        "starting the core at login is macOS-only for now",
+        "start it from your login instead (hc server start)",
+    ))
 }
 
 /// Whether foreground observations can distinguish a shell from its jobs.

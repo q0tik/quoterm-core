@@ -36,7 +36,8 @@ Talk to programs
                               messages kept until read, answers back in their
                               conversation (--skill: Mail)
   bots [show|wake|restart]    bots: a folder, a conversation per piece of work
-  routines [run]              bots' routines on a schedule
+  routines [run|login]        bots' routines on a schedule; login on: start the
+                              core at login so they run with the app closed
   put <t> <file>              send a file beside it, print where it landed
 
 No terminal
@@ -719,19 +720,57 @@ Usage: hc routines [--bot <BOT>]
        hc routines <COMMAND>
 
 Commands:
-  run   Run a routine now: hc routines run cto/weekly-audit
-  help  Print this message or the help of the given subcommand(s)
+  run    Run a routine now, whatever its schedule: hc routines run cto/weekly-audit
+  login  Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status
+  help   Print this message or the help of the given subcommand(s)
 
 Options:
       --bot <BOT>  One bot's routines (`cto`)
       --json       JSON output even in a terminal
   -h, --help       Print help
+
+A routine is bots/<bot>/routines/<name>.md beside bot.md, read fresh each minute:
+  ---
+  every: weekly mon 10:00   (hourly, daily HH:MM, weekdays HH:MM, or 5 cron fields; local time)
+  once: 2026-12-12T10:00    (instead of every; ISO 8601)
+  on: forgotten             (also run when an answer in the bot's conversations is forgotten)
+  check: <shell line>       (run first in the bot's folder; not exit 0 skips the run)
+  missed: once              (once: run the latest missed run up to 6 h late; skip)
+  fresh: yes                (yes: a new agent each run; no: continue the last)
+  notify: attention         (attention: the owner hears only reply --attention; always; never)
+  enabled: yes
+  ---
+  The message each run sends.
+
+Each run is mail from the owner into the routine's own conversation (kind routine),
+never direct; the bot answers it with hc mail reply <id>. That conversation is its
+history: runs with their answers, skips as notices (hc mail ls --conversation bot:<bot>#<thread>).
+In hc routines --json, last.skipped says why a run was skipped (missed, check, paused)
+and last.failed why it could not start (its notice stays unread for the owner).
+login on|off|status (macOS): a LaunchAgent starts the core at login, so routines
+run with the app closed (--dry-run shows it, changing nothing).
+```
+
+## hc routines login
+
+```text
+Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status
+
+Usage: hc routines login [OPTIONS] <ACTION>
+
+Arguments:
+  <ACTION>  [possible values: on, off, status]
+
+Options:
+      --dry-run  Show the LaunchAgent and the launchctl commands; change nothing
+      --json     JSON output even in a terminal
+  -h, --help     Print help
 ```
 
 ## hc routines run
 
 ```text
-Run a routine now: hc routines run cto/weekly-audit
+Run a routine now, whatever its schedule: hc routines run cto/weekly-audit
 
 Usage: hc routines run [OPTIONS] <ROUTINE>
 

@@ -1307,18 +1307,24 @@
           "bot": {
             "type": "string"
           },
+          "check": {
+            "description": "A command run first: exit 0 runs it, anything else skips it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "enabled": {
             "type": "boolean"
           },
           "error": {
-            "description": "Why its file can't be read, if so.",
+            "description": "Why its file can't be used.",
             "type": [
               "string",
               "null"
             ]
           },
           "every": {
-            "description": "hourly, daily HH:MM, weekdays HH:MM, weekly mon..sun HH:MM or 5 cron fields.",
             "type": [
               "string",
               "null"
@@ -1338,7 +1344,7 @@
             ]
           },
           "missed": {
-            "description": "once or skip.",
+            "description": "`once` or `skip`.",
             "type": "string"
           },
           "name": {
@@ -1353,8 +1359,15 @@
             ]
           },
           "notify": {
-            "description": "attention, always or never.",
+            "description": "`attention`, `always` or `never`.",
             "type": "string"
+          },
+          "on": {
+            "description": "An event of the core it runs on.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "once_ms": {
             "format": "uint64",
@@ -1365,7 +1378,7 @@
             ]
           },
           "thread": {
-            "description": "Its conversation, once it ran.",
+            "description": "Its conversation's thread, once it has run (or been skipped).",
             "type": [
               "string",
               "null"
@@ -1389,20 +1402,30 @@
             "minimum": 0,
             "type": "integer"
           },
+          "failed": {
+            "description": "Why its run could not start (`message` is then the core's notice of it, unread for the owner).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "message": {
+            "description": "Its run's message, or the notice of its skip.",
             "type": "string"
           },
           "owed": {
+            "description": "Its answer is owed past its turn (see `mail ls`).",
             "type": "boolean"
           },
           "skipped": {
-            "description": "null, missed, check or paused.",
+            "description": "`missed`, `check` or `paused`: it did not run.",
             "type": [
               "string",
               "null"
             ]
           },
           "state": {
+            "description": "That message's state (`delivered`, `answered`, `bounced`, …).",
             "type": "string"
           }
         },
@@ -5631,8 +5654,16 @@
       }
     },
     {
-      "description": "Bots' routines with their schedule, next run and last run.",
-      "errors": [],
+      "description": "Bots' routines (bots/<id>/routines/<name>.md) with their schedule, next run and last run (its message, or why it was skipped).",
+      "errors": [
+        {
+          "code": -32000,
+          "data": {
+            "kind": "not_found"
+          },
+          "message": "not_found"
+        }
+      ],
       "name": "routines.list",
       "paramStructure": "by-name",
       "params": [
@@ -5657,7 +5688,7 @@
       }
     },
     {
-      "description": "Run a routine now (`cto/weekly-audit`): its launch message into the routine's conversation.",
+      "description": "Run a routine now (`cto/weekly-audit`), whatever its schedule: its launch message from the owner into the routine's own conversation.",
       "errors": [
         {
           "code": -32000,
@@ -5667,11 +5698,25 @@
           "message": "not_found"
         },
         {
+          "code": -32000,
+          "data": {
+            "kind": "invalid_routine"
+          },
+          "message": "invalid_routine"
+        },
+        {
           "code": -32602,
           "data": {
             "kind": "invalid_params"
           },
           "message": "invalid_params"
+        },
+        {
+          "code": -32000,
+          "data": {
+            "kind": "unavailable"
+          },
+          "message": "unavailable"
         },
         {
           "code": -32603,

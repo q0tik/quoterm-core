@@ -196,11 +196,11 @@ methods! { Ctx<'_>;
         "Restart a bot's conversation with a fresh agent; a direct one starts a new thread and the old one is archived.",
         errors ["not_found", "invalid_params", "spawn_failed", "unavailable"];
     "routines.list" => routines_list, crate::routines::RoutinesListParams => crate::routines::RoutineList,
-        "Bots' routines with their schedule, next run and last run.",
-        errors [];
+        "Bots' routines (bots/<id>/routines/<name>.md) with their schedule, next run and last run (its message, or why it was skipped).",
+        errors ["not_found"];
     "routines.run" => routines_run, crate::routines::RoutineRunParams => crate::routines::RoutineRun,
-        "Run a routine now (`cto/weekly-audit`): its launch message into the routine's conversation.",
-        errors ["not_found", "invalid_params", "internal"];
+        "Run a routine now (`cto/weekly-audit`), whatever its schedule: its launch message from the owner into the routine's own conversation.",
+        errors ["not_found", "invalid_routine", "invalid_params", "unavailable", "internal"];
     "machine.add" => machine_add, MachineAddParams => crate::machines::Machine,
         "Add another machine: dial it over ssh, check that hc answers there, and keep it under a name.",
         errors ["invalid_params", "name_taken", "already_added", "unreachable", "hc_missing", "incompatible"];
