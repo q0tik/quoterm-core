@@ -234,6 +234,20 @@ mod files {
     }
 
     #[test]
+    fn a_run_that_failed_to_start_is_shown_failed_with_why() {
+        let r = routine(AUDIT, 0);
+        let monday = utc(2026, 11, 30, 7, 0);
+        let text = format!("{FAILED}: no bot \"cto\"; see hc bots");
+        let failed = book(&[("m95", "mail", &text, "delivered", monday + 5_000)]);
+        let last = info(&Ok(r.clone()), &failed, monday + 60_000, &msk).last.unwrap();
+        assert_eq!((last.message.as_str(), last.skipped), ("m95", None));
+        assert_eq!(last.failed.as_deref(), Some("no bot \"cto\"; see hc bots"));
+        // A run that started is not failed; neither is a skip.
+        let ran = book(&[("m88", "owner", "Проведи…", "delivered", monday + 5_000)]);
+        assert_eq!(info(&Ok(r), &ran, monday + 60_000, &msk).last.unwrap().failed, None);
+    }
+
+    #[test]
     fn a_broken_file_is_listed_with_its_error() {
         let broken = Err(("cto".to_string(), "x".to_string(), "no every".to_string()));
         let info = info(&broken, &Book::default(), 0, &msk);

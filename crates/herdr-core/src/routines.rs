@@ -116,6 +116,8 @@ pub struct RoutineLast {
     pub owed: bool,
     /// `missed`, `check` or `paused`: it did not run.
     pub skipped: Option<String>,
+    /// Why its run could not start (`message` is then the core's notice of it, unread for the owner).
+    pub failed: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, Default, PartialEq)]
@@ -390,13 +392,14 @@ pub fn info(read: &Result<RoutineFile, Broken>, book: &Book, now: u64, offset: O
 }
 
 fn last(m: &Message) -> RoutineLast {
-    let skipped = if m.from == NOTICE { skipped_why(&m.text) } else { None };
+    let notice = |prefix: &str| (m.from == NOTICE).then(|| m.text.strip_prefix(prefix)).flatten();
     RoutineLast {
         message: m.id.clone(),
         at_ms: m.created_ms,
         state: m.state.name().into(),
         owed: m.owed_ms.is_some() && m.state.open(),
-        skipped,
+        skipped: notice(SKIPPED).and_then(|_| skipped_why(&m.text)),
+        failed: notice(FAILED).map(|why| why.trim_start_matches(':').trim().to_string()),
     }
 }
 

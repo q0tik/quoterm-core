@@ -21,6 +21,8 @@ A routine is bots/<bot>/routines/<name>.md beside bot.md, read fresh each minute
 Each run is mail from the owner into the routine's own conversation (kind routine),
 never direct; the bot answers it with hc mail reply <id>. That conversation is its
 history: runs with their answers, skips as notices (hc mail ls --conversation bot:<bot>#<thread>).
+In hc routines --json, last.skipped says why a run was skipped (missed, check, paused)
+and last.failed why it could not start (its notice stays unread for the owner).
 login on|off|status (macOS): a LaunchAgent starts the core at login, so routines
 run with the app closed (--dry-run shows it, changing nothing).";
 
@@ -60,10 +62,11 @@ fn line(r: &Value) -> String {
     };
     let off = if r["enabled"] == false { " (off)" } else { "" };
     let last = &r["last"];
-    let last = match (last["message"].as_str(), last["skipped"].as_str()) {
-        (None, _) => "never ran".to_string(),
-        (Some(m), Some(why)) => format!("last {} skipped ({why}) {m}", at(&last["at_ms"])),
-        (Some(m), None) => format!("last {} {m} {}", at(&last["at_ms"]), last["state"].as_str().unwrap_or("?")),
+    let last = match (last["message"].as_str(), last["skipped"].as_str(), last["failed"].as_str()) {
+        (None, _, _) => "never ran".to_string(),
+        (Some(m), Some(why), _) => format!("last {} skipped ({why}) {m}", at(&last["at_ms"])),
+        (Some(m), None, Some(why)) => format!("last {} failed ({why}) {m}", at(&last["at_ms"])),
+        (Some(m), None, None) => format!("last {} {m} {}", at(&last["at_ms"]), last["state"].as_str().unwrap_or("?")),
     };
     format!("{name:<28} {when}{off}  next {}  {last}", at(&r["next_ms"]))
 }

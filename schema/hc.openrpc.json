@@ -1402,6 +1402,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "failed": {
+            "description": "Why its run could not start (`message` is then the core's notice of it, unread for the owner).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "message": {
             "description": "Its run's message, or the notice of its skip.",
             "type": "string"

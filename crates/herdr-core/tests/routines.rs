@@ -17,8 +17,14 @@ fn routine(s: &Session, bot: &str, name: &str, text: &str) {
 fn the_help_says_runs_go_to_the_routines_own_conversation_answered_by_reply() {
     let s = Session::new();
     let help = String::from_utf8(s.hc(&["routines", "--help"]).stdout).unwrap();
-    for rule in ["routines/<name>.md", "own conversation", "never direct", "hc mail reply <id>", "login on|off|status"]
-    {
+    for rule in [
+        "routines/<name>.md",
+        "own conversation",
+        "never direct",
+        "hc mail reply <id>",
+        "last.failed",
+        "login on|off|status",
+    ] {
         assert!(help.contains(rule), "`{rule}` missing in:\n{help}");
     }
 }

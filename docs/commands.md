@@ -745,6 +745,8 @@ A routine is bots/<bot>/routines/<name>.md beside bot.md, read fresh each minute
 Each run is mail from the owner into the routine's own conversation (kind routine),
 never direct; the bot answers it with hc mail reply <id>. That conversation is its
 history: runs with their answers, skips as notices (hc mail ls --conversation bot:<bot>#<thread>).
+In hc routines --json, last.skipped says why a run was skipped (missed, check, paused)
+and last.failed why it could not start (its notice stays unread for the owner).
 login on|off|status (macOS): a LaunchAgent starts the core at login, so routines
 run with the app closed (--dry-run shows it, changing nothing).
 ```
