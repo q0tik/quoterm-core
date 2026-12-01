@@ -8,7 +8,7 @@ Run `just docs` to refresh it and `just docs-check` to check it.
 ## qc
 
 ```text
-qc - run programs and coding agents in terminals that stay alive
+qc - run programs and coding agents in terminals that stay alive (Quoterm Core)
 
 Usage: qc <command> [options]
        qc               pick a terminal and attach (new… on top)
@@ -68,6 +68,7 @@ Options: --json (default when piped; run and read print text), -V --version,
 Per command: qc <command> --help
 Settings: ~/.config/quoterm-core/config.toml. notes = false: qc types nothing
 on its own (no notes to parent agents, no <qc> tags on messages).
+qc was hc: until 2026-12-31 hc and HC_* variables still work.
 shell = ["nu"] overrides the shell for new terminals and keep recovery.
 draft_wait = 60: seconds a draft holds sends and notes after your last key;
 0 keeps only the quiet pause. Changes apply to the next delivery.
@@ -1166,7 +1167,7 @@ Usage: qc server restart [OPTIONS]
 
 Options:
       --fresh
-          Take this shell's environment for new terminals; run from a terminal outside Herdr
+          Take this shell's environment for new terminals; run from a terminal outside Quoterm
 
       --json
           JSON output even in a terminal
@@ -1227,7 +1228,7 @@ Swap this qc for another build and restart (terminals keep running)
 Usage: qc update [OPTIONS]
 
 Options:
-      --from <FILE>      A herdr-core binary to use (default: download the latest release)
+      --from <FILE>      A qc binary to use (default: download the latest release)
       --json             JSON output even in a terminal
       --version <X.Y.Z>  At least this release (`0.1.4`): nothing changes when this qc is already that or newer
       --force            Allow an older version (saved state only moves forward), or a release of another protocol generation

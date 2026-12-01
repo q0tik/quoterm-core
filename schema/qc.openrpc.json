@@ -3381,8 +3381,8 @@
     "license": {
       "name": "Apache-2.0"
     },
-    "title": "herdr-core",
-    "version": "0.1.22-qt.6"
+    "title": "qc",
+    "version": "0.1.22-qt.7"
   },
   "methods": [
     {
@@ -8002,9 +8002,9 @@
         {
           "code": -32000,
           "data": {
-            "kind": "hc_missing"
+            "kind": "qc_missing"
           },
-          "message": "hc_missing"
+          "message": "qc_missing"
         },
         {
           "code": -32000,

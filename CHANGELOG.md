@@ -1,4 +1,10 @@
-# herdr-core changelog
+# Quoterm Core (qc) changelog
+
+## [0.1.22-qt.7] - 2026-12-01
+
+### New
+- **The core is now `qc` (Quoterm Core).** The command is `qc`, the macOS bundle `Quoterm Core.app`, the folders `quoterm-core` (`~/.config/quoterm-core`, `~/.local/state/quoterm-core`, `~/.local/share/quoterm-core`) and the variables `QC_*` (`QC_SESSION`, `QC_SOCKET`, `QC_TERMINAL_ID`, `QC_RELEASES_URL`…). A plain `hc update` (or the app's update) gets you there: the first start moves the old folders, renames the binary and the bundle, and keeps every running terminal, mail, item and bot. Mail envelopes and notes read `<qc …>` with `reply="qc mail reply …"`. The error kind `hc_missing` is now `qc_missing`.
+- **The old names keep working until 2026-12-31** (or two releases, whichever comes first), then they go: `hc` (it prints one line on stderr, `hc is now qc; hc stops working after 2026-12-31`; its output and exit codes are unchanged), `herdr-core`, `HC_*` variables (read when the `QC_*` one is unset; programs started by the core get both), links at the old folder paths, and `Herdr Core.app`. Update scripts and agent instructions to `qc` and `QC_*` before then.
 
 ## [0.1.22-qt.6] - 2026-11-30
 

@@ -101,12 +101,12 @@ When the signing profile is configured, the workflow signs and verifies the exec
 If the profile is unset, it publishes unsigned builds. Windows may block those builds.
 Do not assume every downloaded build is signed.
 
-`qc update --from /path/to/herdr-core` installs a local build instead of downloading one.
+`qc update --from /path/to/qc` installs a local build instead of downloading one.
 Only use a build you trust. The updater's compatibility checks are not a review of its code.
 
 On macOS, a release that ships `Quoterm Core.app` installs as that bundle when qc is installed under your home folder and not as root.
 With Herdr's release service (`QC_RELEASES_URL=https://releases.herdr.dev`), the installer and `qc update` refuse the bundle unless `codesign` finds it signed by Herdr's Apple team (`2W9652Q7QR`) with identifier `dev.herdr.core`.
 Once qc runs from the bundle, an update will not replace it with a bare executable.
-As root or outside your home folder, they install the plain `herdr-core` executable, checked only by its SHA-256.
+As root or outside your home folder, they install the plain `qc` executable, checked only by its SHA-256.
 From Quoterm's default list, another `QC_RELEASES_URL`, or `qc update --from` a bundle, an ad-hoc or any Developer ID signature with that identifier is enough, so that service or file is trusted as it is.
 Quoterm's releases are signed with Quoterm's own self-signed certificate, pinned by its SHA-1 in the core; another self-signed certificate is not accepted as it.

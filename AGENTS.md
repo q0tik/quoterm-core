@@ -1,8 +1,8 @@
-# herdr-core
+# Quoterm Core (qc)
 
 If AGENTS.local.md exists, read it too: the maintainer's local rules.
 
-`herdr-core` (alias `qc`) is a terminal runtime for coding agents: it runs
+`qc` (Quoterm Core, a fork of `herdr-core`) is a terminal runtime for coding agents: it runs
 programs in terminals, keeps them alive, relays raw bytes to any viewer,
 reads status from OSC 7501, and lets agents start, talk to, read, wait on and
 get notified by other agents. It draws nothing.
@@ -58,7 +58,7 @@ layout or a workspace to return to, it does not belong here.
 ## Traps
 
 - Tests and smokes run in isolated sessions (`QC_SESSION`) with scratch XDG
-  paths under `/var/tmp`. Never touch the machine's real core, Herdr, or its
+  paths under `/var/tmp`. Never touch the machine's real core, Quoterm, or its
   running agents. Clean up scratch data.
 - `just install` replaces the installed binary and restarts core. Running terminals are kept. It restarts through `scripts/restart-core.sh`, so a core it has to start inherits only the login variables that script lists, not the rest of your shell's. Never run a bare `qc server start` or an autostarting `qc` command from an agent shell when no core is running: that core, and every terminal it opens, takes your env.
 - Real-agent smokes (Claude Code with haiku, Pi with a cheap model) cost

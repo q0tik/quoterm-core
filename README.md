@@ -1,4 +1,4 @@
-# herdr-core (`qc`)
+# Quoterm Core (`qc`)
 
 `qc` runs programs and coding agents in terminals that stay alive after you leave.
 Agents can start other agents, send them work, and hear back; you can attach to any terminal and take over.
@@ -32,7 +32,7 @@ use the user and system environment, including PATH.
 
 Updates and `qc server restart` keep the running core's environment.
 Use `qc server start` for a stopped core or `qc server restart --fresh` to
-adopt the environment of a shell outside Herdr.
+adopt the environment of a shell outside Quoterm.
 An update that starts the replacement implicitly without a saved environment
 uses the platform defaults.
 
@@ -196,9 +196,24 @@ After a dependency change, regenerate them with `just notices`.
 
 This is [q0tik/quoterm-core](https://github.com/q0tik/quoterm-core), the core
 Quoterm installs, a fork of [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core).
-Names, paths, the binary (`herdr-core`, `qc`), identifiers and environment
-variables stay Herdr's, so the fork drops in for an installed core. What differs is kept in
-small separate commits, so upstream merges stay easy:
+Its command is `qc`, the macOS bundle `Quoterm Core.app`, its folders
+`quoterm-core` and its variables `QC_*`; the crate and its modules keep upstream's
+`herdr-core` name, so upstream merges stay easy. What differs is kept in small
+separate commits:
+
+- **The rename (0.1.22-qt.7).** Older releases called the core `hc` (`herdr-core`), now `qc`.
+  Until 2026-12-31 the old names keep working beside qc: `hc` (it says so on stderr, stdout
+  unchanged) and `herdr-core` are links to `qc`; `HC_*` variables (and
+  `HERDR_RELEASES_URL`) are read when their `QC_*` names are unset, and programs the
+  core starts get both; the `herdr-core` folders (config, state, sockets, the macOS
+  install) are moved to `quoterm-core` once, with a link left at the old path;
+  `Herdr Core.app` becomes `Quoterm Core.app`; launchd labels `dev.herdr.core.*` become
+  `tech.quot.core.*`. Release archives keep `herdr-core` and `Herdr Core.app` links, so an
+  older core's `hc update` installs this qc. `legacy.rs` holds all of it;
+  `scripts/quoterm-rename` made the mechanical part of the change. Kept on purpose:
+  the code signing identifier `dev.herdr.core` (privacy grants and older updaters
+  check it) and Windows pipe names (`\\.\pipe\herdr-core-…`: older programs find
+  the core by them).
 
 - **Release list.** `releases::FEED` (and the same address in
   `distribution/install.sh` and `install.ps1`; a test checks) is
@@ -218,7 +233,8 @@ small separate commits, so upstream merges stay easy:
   move to the first signed release with the installer
   (`QC_VERSION=0.1.22-qt.5 curl -fsSL …/core/install.sh | sh`, terminals kept; 0.1.22-qt.4 was a local build only), whose new
   binary checks the signature. The bundle shows as "Quoterm Core" (`CFBundleName`,
-  `CFBundleDisplayName`); its folder `Quoterm Core.app`, executable and identifier stay.
+  `CFBundleDisplayName`), its folder is `Quoterm Core.app` and its executable `qc`;
+  the identifier stays.
   Windows builds are unsigned (Herdr's Azure signing only runs for Can).
 - **Versions.** Quoterm releases are `X.Y.Z-qt.N`: the Nth Quoterm release on top
   of Herdr's X.Y.Z. They sort `0.1.22 < 0.1.22-qt.1 < 0.1.22-qt.2 < 0.1.23`
