@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command};
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -491,7 +491,7 @@ fn a_bundle_install_preserves_an_unrelated_hc_symlink() {
         .unwrap();
     assert!(out.status.success(), "{out:?}");
     s.bin = bin.join("qc");
-    assert_eq!(std::fs::read_link(bin.join("hc")).unwrap(), Path::new("/usr/bin/true")); // not qc's
+    assert_eq!(std::fs::read_link(bin.join("hc")).unwrap(), std::path::Path::new("/usr/bin/true")); // not qc's
 }
 
 #[cfg(target_os = "macos")]

@@ -51,7 +51,11 @@ if ($request.method -ne 'hello') { exit 2 }
     assert_eq!(error["error"]["kind"], "probe", "{error}");
     assert_eq!(std::fs::read_to_string(s.root.join("via dir/console.txt")).unwrap(), "0");
     let line = std::fs::read_to_string(s.root.join("via dir/line.txt")).unwrap();
-    assert!(line.starts_with("sh -c 'p=$(command -v herdr-core)") && line.ends_with("exec \"$p\" connect'"), "{line}");
+    assert!(
+        line.starts_with("sh -c 'p=$(command -v qc || command -v herdr-core)")
+            && line.ends_with("exec \"$p\" connect'"),
+        "{line}"
+    );
 }
 
 static LIVE: Mutex<Vec<(String, PathBuf)>> = Mutex::new(Vec::new());

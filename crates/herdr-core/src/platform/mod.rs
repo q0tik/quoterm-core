@@ -478,6 +478,7 @@ pub(crate) fn restored_environment(
     // An SSH launcher's agent is forwarded: it ends with that connection.
     #[cfg(target_os = "macos")]
     let forwarded = SSH_LOGIN.iter().any(|name| current.contains_key(OsStr::new(name)));
+    #[cfg(unix)]
     let named = environment_key_eq;
     let local = |key: &OsStr| {
         #[allow(unused_mut)]
