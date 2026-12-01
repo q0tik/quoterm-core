@@ -49,7 +49,7 @@ case "$1" in
             touch "$RESUME_CLEARED"
         fi
         if [ "$1" = survive ]; then
-            exec env -u QC_SCOPE sh -c 'trap "" HUP; touch "$RESUME_TRIGGER"; while [ ! -f "$RESUME_CLEARED" ]; do sleep 0.03; done' </dev/null >/dev/null 2>&1
+            exec env -u QC_SCOPE -u HC_SCOPE sh -c 'trap "" HUP; touch "$RESUME_TRIGGER"; while [ ! -f "$RESUME_CLEARED" ]; do sleep 0.03; done' </dev/null >/dev/null 2>&1
         fi
         read -r line || :
         ;;
