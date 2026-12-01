@@ -311,7 +311,7 @@ fn u8_only_the_owners_writes_carry_mail_fixed_in_the_write() {
     let Answered::Write(w) = answer(&mut book, &id, &[("q2", &[], Some("1.4"))]).unwrap() else { panic!() };
     assert!(w.mail.unwrap().text.ends_with("Status: in-progress, version 6. Nothing else is open."));
     let long = comment(&book, OWNER, &id, &"x".repeat(3000)).unwrap().mail.unwrap().text;
-    assert!(long.contains("… (read all: hc item show i1)") && long.len() < 2200, "{}", long.len());
+    assert!(long.contains("… (read all: qc item show i1)") && long.len() < 2200, "{}", long.len());
     // Its agent gone: written for the record, no mail, why in the same line.
     let w = book.comment(
         OWNER,
@@ -423,7 +423,7 @@ fn u11_mail_keeps_items_mail_to_the_item() {
     let (_, typed, _) = &plan.to_type[0];
     let envelope = crate::mail::envelope(typed, "owner");
     assert!(
-        envelope.contains(r#"item="i1" show="hc item show i1" ack="hc mail ack m1">"#) && !envelope.contains("reply="),
+        envelope.contains(r#"item="i1" show="qc item show i1" ack="qc mail ack m1">"#) && !envelope.contains("reply="),
         "{envelope}"
     );
     mail.apply(mail.typed(&m.id, program, 4));
@@ -433,7 +433,7 @@ fn u11_mail_keeps_items_mail_to_the_item() {
     let owed = crate::mail::envelope(&nudged, "owner");
     assert!(owed.contains(crate::mail::OWED_LINE_ITEM) && !owed.contains(crate::mail::OWED_LINE), "{owed}");
     let e = mail.reply("t1", Some(&m.id), "ok", false, false, 5).unwrap_err();
-    assert!(e.hint.contains("hc item comment i1"), "{}", e.hint);
+    assert!(e.hint.contains("qc item comment i1"), "{}", e.hint);
     let all = crate::mail::Filter::default();
     assert!(mail.list(&all).0.is_empty(), "hidden from mail ls");
     let thread = crate::mail::Filter { thread: Some(m.thread), ..Default::default() };

@@ -229,10 +229,10 @@ mod tests {
     #[test]
     fn private_loginwindow_notifications_keep_shutdown_exits_but_not_explicit_kills() {
         // Shutdown evidence is process-global; keep it out of the other tests.
-        if std::env::var_os("HC_MAC_SHUTDOWN_TEST_CHILD").is_none() {
+        if std::env::var_os("QC_MAC_SHUTDOWN_TEST_CHILD").is_none() {
             assert!(std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "platform::macos_shutdown::tests::private_loginwindow_notifications_keep_shutdown_exits_but_not_explicit_kills", "--nocapture"])
-                .env("HC_MAC_SHUTDOWN_TEST_CHILD", "1")
+                .env("QC_MAC_SHUTDOWN_TEST_CHILD", "1")
                 .status().unwrap().success());
             return;
         }

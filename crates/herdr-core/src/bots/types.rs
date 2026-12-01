@@ -43,7 +43,7 @@ pub struct BotView {
     pub owed: usize,
     pub forgotten: usize,
     pub conversations: Vec<ConversationView>,
-    /// Its routines (`hc bots show` only), as `hc routines` gives them.
+    /// Its routines (`qc bots show` only), as `qc routines` gives them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routines: Option<Vec<serde_json::Value>>,
 }

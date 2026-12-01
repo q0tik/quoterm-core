@@ -1,7 +1,7 @@
 
 # Mail: messages that wait, and answers that find their conversation
 
-`hc send` types text into a terminal and forgets it. `hc mail` keeps each
+`qc send` types text into a terminal and forgets it. `qc mail` keeps each
 message on disk until it is read, types it into the agent when it can take
 it, types it again into the agent's next program if it restarted before
 reading, and sends every answer back to the conversation the question came
@@ -12,32 +12,32 @@ an agent reports status there: a plain shell in a terminal has no mailbox and
 is refused (`not_an_agent`). In a terminal leading a bot's conversation, you
 are that conversation (`bot:cto#th12`, below). Outside every terminal (a
 person's own shell, a script, the app) you are `owner`, the person.
-`hc mail ls --mailbox owner` reads the owner's mailbox from anywhere.
+`qc mail ls --mailbox owner` reads the owner's mailbox from anywhere.
 
 ## When mail arrives
 
 It comes as your input, tagged:
 
 ```text
-<hc mail="m42" from="owner" thread="th7" reply="hc mail reply m42" forward="hc mail send AGENT TEXT --in m42">Is the release ready?</hc>
+<qc mail="m42" from="owner" thread="th7" reply="qc mail reply m42" forward="qc mail send AGENT TEXT --in m42">Is the release ready?</qc>
 ```
 
 - Answer with exactly the command it names, so the answer lands in the same
-  conversation: `hc mail reply m42 "Yes: tagged v1.4, CI green."` Never answer
-  the owner with a new `hc mail send owner`: it is refused while the owner
+  conversation: `qc mail reply m42 "Yes: tagged v1.4, CI green."` Never answer
+  the owner with a new `qc mail send owner`: it is refused while the owner
   waits for your answer (`unanswered`), because that answer would land in a
   new conversation.
-- Mail that needs no answer: `hc mail ack m42`. A reply also counts as read.
+- Mail that needs no answer: `qc mail ack m42`. A reply also counts as read.
 - To pass it on, use the `forward` command it names, with the agent and your
-  text: `hc mail send reviewer "Check y.rs" --in m42`. Passing on your own
+  text: `qc mail send reviewer "Check y.rs" --in m42`. Passing on your own
   message counts as reading it, but its answer is still yours to send, with
-  `hc mail reply m42` once the help is back: until then it still counts as
+  `qc mail reply m42` once the help is back: until then it still counts as
   waiting for your answer (`unanswered`, `reply` without an id). The help
   that comes back is for m42, not a question to you.
 - `again="2"`: the same message once more, because your program restarted
   (or another agent began in your terminal, even in `while :; do claude; done`)
   before it was read. If you already handled `m42`, don't do it twice: answer
-  or ack it. A second `hc mail reply m42` returns your first answer
+  or ack it. A second `qc mail reply m42` returns your first answer
   (`duplicate: true`) and sends nothing; `--again` sends another.
 - `owed="1"`: your turn ended without an answer or ack, so it comes once more.
   If you did the work, only answer or ack it. Unanswered at your next turn's
@@ -50,21 +50,21 @@ It comes as your input, tagged:
   at its next wake.
 - `re="m40"`: this message answers your `m40`.
 
-Long answers: `hc mail reply m42 < answer.txt` (an id alone reads the answer
+Long answers: `qc mail reply m42 < answer.txt` (an id alone reads the answer
 from what is piped in). Write longer text to a file and send its path (at
 most 16 KiB per message). Control characters are dropped from messages.
 
 ## Send, delegate, list
 
 ```sh
-hc mail send t7 "Review src/x.rs"                 # a new conversation (th8)
-hc mail send reviewer "Same for y.rs" --in m42    # inside m42's conversation
-hc mail send owner "Deploy finished" --new        # a new one while you owe an answer
-hc mail ls                                        # your mail, with states
-hc mail ls --mailbox owner                        # the owner's mailbox
-hc mail ls --thread th7                           # one conversation
-hc mail ls --label card=12 --all                  # the conversation a card points to
-hc mail label th7 card=12                         # mark a conversation (card= removes)
+qc mail send t7 "Review src/x.rs"                 # a new conversation (th8)
+qc mail send reviewer "Same for y.rs" --in m42    # inside m42's conversation
+qc mail send owner "Deploy finished" --new        # a new one while you owe an answer
+qc mail ls                                        # your mail, with states
+qc mail ls --mailbox owner                        # the owner's mailbox
+qc mail ls --thread th7                           # one conversation
+qc mail ls --label card=12 --all                  # the conversation a card points to
+qc mail label th7 card=12                         # mark a conversation (card= removes)
 ```
 
 States: `queued` (kept, not typed yet; `why` says what it waits for),
@@ -73,7 +73,7 @@ once), `read` (acked, or passed on with `send --in`), `answered`, `bounced`
 (its recipient finished or was removed: it went nowhere else, and the sender
 gets a notice). Mail is typed only into the agent that reports status, while
 that very process is in front (not its shell, not a wrapper's `sleep`) and not
-blocked, after a person's unsent draft, like `hc send`. `reply` without an id,
+blocked, after a person's unsent draft, like `qc send`. `reply` without an id,
 and the guard on `send owner`, count only mail typed into you (or passed on)
 and neither answered nor acked. Mail survives core restarts and crashes;
 `attempts` counts how often it was typed. A planned restart finishes the
@@ -83,7 +83,7 @@ message it is typing first: only a crash can leave one half typed.
 
 A bot's conversation is a mailbox, `bot:cto#th12`; mail without `--in` stays
 in yours. Its rules and refusals (`no_conversation`, `direct_owner_only`,
-`own_conversation`): `hc mail --help`. Bots themselves: `hc --skill bots`.
+`own_conversation`): `qc mail --help`. Bots themselves: `qc --skill bots`.
 
 ## Known limits
 

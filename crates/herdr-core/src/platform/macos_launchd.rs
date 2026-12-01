@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const DETACH: &str = "HC_LAUNCHD_DETACH";
+const DETACH: &str = "QC_LAUNCHD_DETACH";
 const SENTINEL: &str = "--hc-launchd";
-const DIRECT: &str = "HC_LAUNCHD_DIRECT";
+const DIRECT: &str = "QC_LAUNCHD_DIRECT";
 const LAUNCHCTL: &str = "/bin/launchctl";
-const PREFIX: &str = "dev.herdr.core.";
+const PREFIX: &str = "tech.quot.core.";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -42,7 +42,7 @@ impl Inherited {
                 }
             }
         }
-        for key in [DETACH, DIRECT, "XPC_FLAGS", "_HC_RESPONSIBLE_PID"] {
+        for key in [DETACH, DIRECT, "XPC_FLAGS", "_QC_RESPONSIBLE_PID"] {
             env.remove(OsStr::new(key));
             unset.push(key.as_bytes().to_vec());
         }
@@ -143,7 +143,7 @@ pub fn startup() -> bool {
         return false;
     };
     if let Err(error) = result {
-        eprintln!("hc: launchd detach failed: {error}");
+        eprintln!("qc: launchd detach failed: {error}");
         std::process::exit(1);
     }
     true
@@ -174,7 +174,7 @@ pub fn prepare_core() {
             if let Ok(paths) = crate::paths::Paths::from_env() {
                 fallback(&paths.state.join("core.log"), &error);
             } else {
-                eprintln!("hc: cannot move core startup to launchd: {error}");
+                eprintln!("qc: cannot move core startup to launchd: {error}");
             }
         }
     }
@@ -202,7 +202,7 @@ pub fn spawn(cmd: &mut Command, log: &Path, clean: bool) -> bool {
 }
 
 fn fallback(log: &Path, error: &io::Error) {
-    let reason = format!("hc: launchd startup failed; starting directly (may end with the launching app): {error}");
+    let reason = format!("qc: launchd startup failed; starting directly (may end with the launching app): {error}");
     eprintln!("{reason}");
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
         let _ = writeln!(file, "{reason}");
@@ -395,7 +395,7 @@ fn job_state(output: &str) -> String {
 impl Drop for Job {
     fn drop(&mut self) {
         if let Err(error) = self.remove() {
-            eprintln!("hc: cannot remove launchd job {}: {error}", self.target);
+            eprintln!("qc: cannot remove launchd job {}: {error}", self.target);
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
@@ -420,7 +420,7 @@ fn remove_stale(domain: &str, now: Duration) {
     for label in stale_labels(&list, now) {
         let target = format!("{domain}/{label}");
         if let Err(error) = launchctl(&[OsStr::new("bootout"), OsStr::new(&target)]) {
-            eprintln!("hc: cannot remove finished launchd job {target}: {error}");
+            eprintln!("qc: cannot remove finished launchd job {target}: {error}");
         }
     }
 }
@@ -451,7 +451,7 @@ fn remove_stale_dirs(root: &Path, now: Duration) {
             continue;
         }
         if let Err(error) = std::fs::remove_dir_all(&path) {
-            eprintln!("hc: cannot remove abandoned launchd directory {}: {error}", path.display());
+            eprintln!("qc: cannot remove abandoned launchd directory {}: {error}", path.display());
         }
     }
 }
@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn environment_transfer_preserves_arbitrary_unix_bytes_and_removals() {
-        let mut cmd = Command::new("hc");
+        let mut cmd = Command::new("qc");
         cmd.env("LESS_TERMCAP_md", OsStr::from_bytes(b"\x1b[1m\r\xff"))
             .env_remove("HOME")
             .env(DETACH, "old")
@@ -626,13 +626,13 @@ mod tests {
 
     #[test]
     fn an_implicit_launch_overlays_the_launchd_environment() {
-        let mut cmd = Command::new("hc");
+        let mut cmd = Command::new("qc");
         cmd.env("EDITOR", "login-editor").env_remove("REMOVE_ME");
         let inherited = Inherited::capture(&cmd, true).unwrap();
         let mut manager: BTreeMap<OsString, OsString> = [
             ("MANAGER_ONLY", "desktop"),
             ("EDITOR", "desktop-editor"),
-            ("HC_SOCKET", "/wrong.sock"),
+            ("QC_SOCKET", "/wrong.sock"),
             ("SSH_CONNECTION", "old login"),
             ("REMOVE_ME", "old value"),
         ]
@@ -649,7 +649,7 @@ mod tests {
         }
         assert_eq!(manager.get(OsStr::new("MANAGER_ONLY")).unwrap(), "desktop");
         assert_eq!(manager.get(OsStr::new("EDITOR")).unwrap(), "login-editor");
-        for key in ["HC_SOCKET", "SSH_CONNECTION", "REMOVE_ME"] {
+        for key in ["QC_SOCKET", "SSH_CONNECTION", "REMOVE_ME"] {
             assert!(!manager.contains_key(OsStr::new(key)), "{key}");
         }
     }
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn an_older_target_rejects_the_job_instead_of_starting_a_default_core() {
-        let Some(old) = std::env::var_os("HC_OLD_BIN") else { return };
+        let Some(old) = std::env::var_os("QC_OLD_BIN") else { return };
         let domain = format!("gui/{}", unsafe { libc::getuid() });
         if launchctl(&[OsStr::new("print"), OsStr::new(&domain)]).is_err() {
             return;

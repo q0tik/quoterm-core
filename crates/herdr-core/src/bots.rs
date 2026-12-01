@@ -1,4 +1,4 @@
-//! Bots: `~/.config/herdr-core/bots/<id>/bot.md`, read fresh on every use.
+//! Bots: `~/.config/quoterm-core/bots/<id>/bot.md`, read fresh on every use.
 //! A bot is a template with an address: its conversations are mail threads,
 //! each led by at most one terminal at a time, woken by mail and put to sleep
 //! when idle. This file decides; `bots/live.rs` starts and stops terminals.
@@ -100,7 +100,7 @@ pub fn scan(paths: &Paths) -> Registry {
     }
 }
 
-/// Reads `bots/<bot>/bot.md`. The error says what is wrong, for `hc bots`.
+/// Reads `bots/<bot>/bot.md`. The error says what is wrong, for `qc bots`.
 pub fn read(paths: &Paths, bot: &str) -> Result<BotFile, String> {
     if !valid_id(bot) {
         return Err(format!("{bot:?} is not a bot id (a-z, 0-9 and -, at most 32)"));
@@ -272,7 +272,7 @@ pub fn backoff(failures: u32) -> u64 {
     (10_000u64 << failures.saturating_sub(1).min(6)).min(600_000)
 }
 
-/// A conversation's `state` in `hc bots`.
+/// A conversation's `state` in `qc bots`.
 pub fn state(live: bool, paused: bool, why: Option<&str>) -> &'static str {
     match (live, paused, why) {
         (true, ..) => "live",

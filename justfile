@@ -10,7 +10,7 @@ docs:
 
 [windows]
 docs:
-    $env:HC_UPDATE_DOCS='1'; cargo test --locked -p herdr-core --test cli_docs
+    $env:QC_UPDATE_DOCS='1'; cargo test --locked -p herdr-core --test cli_docs
 
 [unix]
 docs-check:
@@ -18,13 +18,13 @@ docs-check:
 
 [windows]
 docs-check:
-    Remove-Item Env:HC_UPDATE_DOCS -ErrorAction SilentlyContinue; cargo test --locked -p herdr-core --test cli_docs
+    Remove-Item Env:QC_UPDATE_DOCS -ErrorAction SilentlyContinue; cargo test --locked -p herdr-core --test cli_docs
 
 [unix]
 test:
     cargo test --locked
 
-# Windows' own ConPTY swallows answers to programs: hc's tests need the one it ships.
+# Windows' own ConPTY swallows answers to programs: qc's tests need the one it ships.
 [windows]
 test:
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-conpty.ps1 -Dest target/debug
@@ -47,7 +47,7 @@ lint:
 fmt:
     cargo fmt --all
 
-# After a dependency change: the licenses hc carries (`hc --licenses`).
+# After a dependency change: the licenses qc carries (`qc --licenses`).
 [unix]
 notices:
     scripts/notices
@@ -70,12 +70,12 @@ pre-release: check docs-check
     echo; echo "Since $last:"; git log --oneline "$last"..HEAD
     echo
     if git diff --quiet "$last"..HEAD -- crates/herdr-core/src/SKILL.md; then
-      echo "review: the agent manual (hc --skill, crates/herdr-core/src/SKILL.md) is unchanged since $last. Does it still match the changes above?"
+      echo "review: the agent manual (qc --skill, crates/herdr-core/src/SKILL.md) is unchanged since $last. Does it still match the changes above?"
     else
-      echo "review: the agent manual (hc --skill) changed since $last. Read it once more."
+      echo "review: the agent manual (qc --skill) changed since $last. Read it once more."
     fi
     echo "review: README.md and docs/ describe the changes above."
-    echo "review: skills/herdr-core/SKILL.md only says when to use hc; change it only if that changed."
+    echo "review: skills/quoterm-core/SKILL.md only says when to use qc; change it only if that changed."
 
 # Bump the version, refresh the schema snapshots, commit. Tags nothing.
 [unix]
@@ -88,8 +88,8 @@ release-prepare version:
     @git merge-base --is-ancestor origin/master HEAD || { echo "error: behind origin/master"; exit 1; }
     @! git rev-parse -q --verify "refs/tags/v{{version}}" >/dev/null || { echo "error: v{{version}} already exists"; exit 1; }
     sed -i.bak 's/^version = ".*"/version = "{{version}}"/' crates/herdr-core/Cargo.toml && rm -f crates/herdr-core/Cargo.toml.bak
-    HC_UPDATE_SCHEMA=1 cargo test -p herdr-core --test m0
-    cp schema/hc.openrpc.json schema/released.openrpc.json
+    QC_UPDATE_SCHEMA=1 cargo test -p herdr-core --test m0
+    cp schema/qc.openrpc.json schema/released.openrpc.json
     just check
     git add Cargo.lock crates/herdr-core/Cargo.toml schema
     git commit -m "chore: release {{version}}"

@@ -42,7 +42,7 @@ step() { # name, command...: logged, output appended to the log
 sandboxed() { # a command with the scratch HOME and XDG dirs
     env HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" \
         XDG_CACHE_HOME="$scratch/cache" XDG_DATA_HOME="$scratch/data" XDG_RUNTIME_DIR="$scratch/run" \
-        HC_SESSION="ci-local-$$" "$@"
+        QC_SESSION="ci-local-$$" "$@"
 }
 
 { echo "ci-local $sha $os/$arch$dirty"; cargo --version; rustc --version; echo "ZIG=${ZIG:-zig}"

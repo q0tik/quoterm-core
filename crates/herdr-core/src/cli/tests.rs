@@ -2,7 +2,7 @@ use super::*;
 use clap::CommandFactory;
 
 fn parsed(args: &[&str]) -> Cmd {
-    Cli::try_parse_from([&["hc"], args].concat()).unwrap().cmd.unwrap()
+    Cli::try_parse_from([&["qc"], args].concat()).unwrap().cmd.unwrap()
 }
 
 #[test]
@@ -135,21 +135,21 @@ fn a_wait_prints_what_happened() {
 
 #[test]
 fn older_compares_versions_as_numbers() {
-    assert!(older("hc 0.1.9", "hc 0.2.0") && older("hc 0.2.0", "hc 0.10.0"));
-    assert!(!older("hc 0.2.0", "hc 0.2.0") && !older("hc 0.10.0", "hc 0.9.9") && !older("hc dev", "hc 0.2.0"));
+    assert!(older("qc 0.1.9", "qc 0.2.0") && older("qc 0.2.0", "qc 0.10.0"));
+    assert!(!older("qc 0.2.0", "qc 0.2.0") && !older("qc 0.10.0", "qc 0.9.9") && !older("qc dev", "qc 0.2.0"));
 }
 
 #[test]
 fn quoterm_releases_sit_between_herdrs() {
-    let order = ["hc 0.1.22", "hc 0.1.22-qt.1", "hc 0.1.22-qt.2", "hc 0.1.22-qt.10", "hc 0.1.23"];
+    let order = ["qc 0.1.22", "qc 0.1.22-qt.1", "qc 0.1.22-qt.2", "qc 0.1.22-qt.10", "qc 0.1.23"];
     for (i, a) in order.iter().enumerate() {
         for (j, b) in order.iter().enumerate() {
             assert_eq!(older(a, b), i < j, "{a} older than {b}");
         }
     }
-    assert!(!older("hc 0.1.22-rc.1", "hc 0.1.22") && !older("hc 0.1.22", "hc 0.1.22-rc.1"), "unparsed");
+    assert!(!older("qc 0.1.22-rc.1", "qc 0.1.22") && !older("qc 0.1.22", "qc 0.1.22-rc.1"), "unparsed");
     // qt.0 is no release name: never level with Herdr's 0.1.22, never between.
-    assert!(!older("hc 0.1.22", "hc 0.1.22-qt.0") && !older("hc 0.1.22-qt.0", "hc 0.1.22-qt.1"), "qt.0 unparsed");
+    assert!(!older("qc 0.1.22", "qc 0.1.22-qt.0") && !older("qc 0.1.22-qt.0", "qc 0.1.22-qt.1"), "qt.0 unparsed");
 }
 
 #[test]
@@ -176,8 +176,8 @@ fn update_takes_quoterm_release_names() {
 
 #[test]
 fn labels_need_a_key() {
-    assert!(Cli::try_parse_from(["hc", "label", "t1", "nokey"]).is_err());
-    assert!(Cli::try_parse_from(["hc", "label", "t1", "=v"]).is_err());
+    assert!(Cli::try_parse_from(["qc", "label", "t1", "nokey"]).is_err());
+    assert!(Cli::try_parse_from(["qc", "label", "t1", "=v"]).is_err());
     let Cmd::Label(p) = parsed(&["label", "t1", "gone="]) else { panic!() };
     assert_eq!(to(&p)["labels"], json!({"gone": ""}), "an empty value removes it");
 }

@@ -18,7 +18,7 @@ resume() {
     printf '\033]7577;%s:mac=%s\033\\' "$body" "${mac%% *}"
 }
 stty -echo
-echo "started:${1:-fresh} conv=$HC_CONV"
+echo "started:${1:-fresh} conv=$QC_CONV"
 [ -n "$OSC7577_TOKEN" ] && resume
 r state=idle
 while read -r l; do r state=working; echo "got:$l"; r state=idle; done
@@ -26,8 +26,8 @@ while read -r l; do r state=working; echo "got:$l"; r state=idle; done
 
 fn session(extra: &[(&str, &str)]) -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     for (k, v) in extra {
         s.env.push((k.to_string(), v.to_string()));
     }
@@ -37,25 +37,25 @@ fn session(extra: &[(&str, &str)]) -> Session {
 
 fn bot(s: &Session, id: &str) {
     let agent = executable(s, AGENT);
-    let dir = s.root.join("config/herdr-core/bots").join(id);
+    let dir = s.root.join("config/quoterm-core/bots").join(id);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("bot.md"), format!("---\nname: [{id}] Bot\ncommand: {agent}\n---\nYou are bot {id}.\n"))
         .unwrap();
 }
 
 fn as_(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
 fn as_err(s: &Session, t: Option<&str>, args: &[&str]) -> (i32, String) {
     let mut cmd = s.cmd();
     if let Some(t) = t {
-        cmd.env("HC_TERMINAL_ID", t);
+        cmd.env("QC_TERMINAL_ID", t);
     }
     let out = cmd.args([&["--json"], args].concat()).output().unwrap();
-    assert!(!out.status.success(), "hc {args:?} unexpectedly succeeded");
+    assert!(!out.status.success(), "qc {args:?} unexpectedly succeeded");
     let e: Value = serde_json::from_slice(&out.stderr).unwrap();
     (out.status.code().unwrap_or(-1), e["error"]["kind"].as_str().unwrap_or_default().into())
 }
@@ -104,7 +104,7 @@ fn wait_conv(s: &Session, bot: &str, thread: &str, state: &str) -> Value {
     }
 }
 
-/// The task conversation of `thread` as `hc bots show` lists it (its item label too).
+/// The task conversation of `thread` as `qc bots show` lists it (its item label too).
 fn task(s: &Session, thread: &str) -> Value {
     conversation(s, "cto", thread)
 }
@@ -152,7 +152,7 @@ fn eb1_the_owner_adds_a_bots_task_in_its_own_conversation_and_planned_waits() {
 #[test]
 fn eb2_a_crash_between_the_steps_is_repaired_at_start() {
     let trigger = test_tmp().join(format!("hc-items-crash-{}", std::process::id()));
-    let s = session(&[("HC_ITEMS_CRASH_AFTER_WRITE", trigger.to_str().unwrap())]);
+    let s = session(&[("QC_ITEMS_CRASH_AFTER_WRITE", trigger.to_str().unwrap())]);
     bot(&s, "cto");
     // After step 2 (the item is written, its thread not labelled yet).
     let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();
@@ -196,7 +196,7 @@ fn eb2_a_crash_between_the_steps_is_repaired_at_start() {
 
 #[test]
 fn eb3_an_answer_wakes_its_sleeping_task_conversation_and_shows_in_its_history() {
-    let s = session(&[("HC_BOT_SLEEP_MS", "3000")]);
+    let s = session(&[("QC_BOT_SLEEP_MS", "3000")]);
     bot(&s, "cto");
     let r = s.json(&["item", "add", "--bot", "cto", "--title", "Ask", "--status", "in-progress"]);
     let (id, conv) = (r["item"]["id"].as_str().unwrap().to_string(), r["conversation"].as_str().unwrap().to_string());
@@ -220,7 +220,7 @@ fn eb3_an_answer_wakes_its_sleeping_task_conversation_and_shows_in_its_history()
         woken = next.map(|x| x["address"].as_str().unwrap().to_string()).unwrap_or_default();
         !woken.is_empty()
     });
-    wait_until("typed into the woken conversation", || text(&s, &woken).contains(&format!("got:<hc mail=\"{m}\"")));
+    wait_until("typed into the woken conversation", || text(&s, &woken).contains(&format!("got:<qc mail=\"{m}\"")));
     // While no terminal led it, the mail waited saying so (the journal keeps each state it had).
     let journal = logs_named(&s.root.join("state"), "mail.jsonl");
     let waited = journal.lines().any(|l| l.contains(&format!("\"id\":\"{m}\"")) && l.contains("\"why\":\"waking\""));
@@ -232,7 +232,7 @@ fn eb3_an_answer_wakes_its_sleeping_task_conversation_and_shows_in_its_history()
     }
     assert!(s.json(&["mail", "ls", "--all"])["messages"].as_array().unwrap().iter().all(|x| x["id"] != m.as_str()));
     // Its bot removed: gone.
-    std::fs::remove_dir_all(s.root.join("config/herdr-core/bots/cto")).unwrap();
+    std::fs::remove_dir_all(s.root.join("config/quoterm-core/bots/cto")).unwrap();
     wait_until("the bot is gone", || s.json(&["item", "ls"])["items"][0]["agent"]["live"] == false);
 }
 

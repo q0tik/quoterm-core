@@ -15,7 +15,7 @@ const MARKER: &[u8] = b"\0HC_LOGIN_ENV\0";
 const END: &[u8] = b"\0HC_LOGIN_END\0";
 const DUMP: &str = "--hc-dump-login-env";
 const SCRIPT: &str =
-    "printf '\\0HC_LOGIN_ENV\\0'; \"$HC_LOGIN_CAPTURE\" --hc-dump-login-env; printf '\\0HC_LOGIN_END\\0'";
+    "printf '\\0HC_LOGIN_ENV\\0'; \"$QC_LOGIN_CAPTURE\" --hc-dump-login-env; printf '\\0HC_LOGIN_END\\0'";
 
 pub(super) fn maybe_dump() -> Option<i32> {
     if std::env::args_os().nth(1).as_deref() != Some(OsStr::new(DUMP)) || std::env::var_os(CAPTURING).is_none() {

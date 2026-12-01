@@ -291,7 +291,7 @@ pub(crate) fn shell_root(root: &Foreground) -> bool {
 impl Core {
     /// Keeps every live terminal's `foreground` current, with an event on each change.
     pub async fn watch_foreground(self: Arc<Self>) {
-        let ms = std::env::var("HC_FOREGROUND_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
+        let ms = std::env::var("QC_FOREGROUND_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
         // Looks at once when the core starts: mail waits until it knows who reads each terminal.
         loop {
             let live: Vec<u32> = self.lock().reg.terminals.values().filter(|t| t.is_live()).map(|t| t.id()).collect();

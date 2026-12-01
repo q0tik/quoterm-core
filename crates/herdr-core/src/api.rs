@@ -234,7 +234,7 @@ methods! { Ctx<'_>;
         "Close it as cancelled, with a reason (its agent, or the owner: then its agent is told). Open questions are withdrawn.",
         errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
     "machine.add" => machine_add, MachineAddParams => crate::machines::Machine,
-        "Add another machine: dial it over ssh, check that hc answers there, and keep it under a name.",
+        "Add another machine: dial it over ssh, check that qc answers there, and keep it under a name.",
         errors ["invalid_params", "name_taken", "already_added", "unreachable", "hc_missing", "incompatible"];
     "machine.list" => machine_list, Empty => MachineListResult,
         "The machines this core has added.",
@@ -264,7 +264,7 @@ fn resolve(core: &Core, address: &str) -> Result<u32, RpcError> {
 
 fn record(core: &Core, id: u32) -> Result<Terminal, RpcError> {
     core.lock().reg.terminals.get(&id).cloned().ok_or_else(|| {
-        RpcError::new("not_found", format!("{} was removed", crate::terminals::address(id)), "see `hc ls --all`")
+        RpcError::new("not_found", format!("{} was removed", crate::terminals::address(id)), "see `qc ls --all`")
     })
 }
 
@@ -422,7 +422,7 @@ async fn terminal_rm(core: Ctx<'_>, p: TerminalParams) -> Result<RemoveResult, R
             return Err(RpcError::new(
                 "live",
                 format!("{} is still running", crate::terminals::address(id)),
-                format!("kill it first: hc kill {}", crate::terminals::address(id)),
+                format!("kill it first: qc kill {}", crate::terminals::address(id)),
             ));
         }
         core.remove(&mut st, id);
@@ -529,7 +529,7 @@ async fn terminal_attach(core: Ctx<'_>, p: AttachParams) -> Result<AttachResult,
         return Err(RpcError::new(
             "needs_framed",
             "attach needs a framed connection",
-            "send hello with framed: true first, or use `hc attach`",
+            "send hello with framed: true first, or use `qc attach`",
         ));
     };
     let id = resolve(core, &p.terminal)?;
@@ -752,13 +752,13 @@ async fn machine_add(core: Ctx<'_>, p: MachineAddParams) -> Result<crate::machin
             return Err(RpcError::new(
                 "already_added",
                 format!("{} answers as {}'s core: it looks like a copy of {}", machine.target, m.name, m.name),
-                "on the copy, stop hc and delete its core.json in hc's state folder, then add it again",
+                "on the copy, stop qc and delete its core.json in qc's state folder, then add it again",
             ));
         }
         return Err(RpcError::new(
             "already_added",
             format!("that core is already added as {}", m.name),
-            format!("rename it: hc machine rename {} <name>", m.name),
+            format!("rename it: qc machine rename {} <name>", m.name),
         ));
     }
     st.machines.push(machine.clone());

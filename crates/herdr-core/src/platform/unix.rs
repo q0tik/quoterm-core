@@ -37,7 +37,7 @@ pub fn check_via(_target: &str) -> io::Result<()> {
 }
 
 pub fn via_add_hint(target: &str) -> String {
-    format!("hc machine add --via '{}' --name <name>", target.replace('\'', r"'\''"))
+    format!("qc machine add --via '{}' --name <name>", target.replace('\'', r"'\''"))
 }
 
 pub fn via_command(target: &str, line: &str) -> io::Result<Command> {
@@ -305,7 +305,7 @@ pub fn spawn_detached(mut cmd: Command, log: std::fs::File, clean: bool) -> io::
     Ok(())
 }
 
-/// Puts the hc at `from` where `dest` is: a copy beside it that `works`,
+/// Puts the qc at `from` where `dest` is: a copy beside it that `works`,
 /// then renamed over it (InvalidData: the copy doesn't run).
 pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::Result<()> {
     #[cfg(target_os = "macos")]
@@ -320,7 +320,7 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
             ));
         }
     }
-    let tmp = dest.with_file_name(format!(".herdr-core.new.{}", std::process::id()));
+    let tmp = dest.with_file_name(format!(".qc.new.{}", std::process::id()));
     let staged = std::fs::copy(from, &tmp).and_then(|_| make_executable(&tmp));
     if staged.is_err() || !works(&tmp) {
         let _ = std::fs::remove_file(&tmp);

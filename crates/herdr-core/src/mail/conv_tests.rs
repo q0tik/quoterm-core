@@ -180,7 +180,7 @@ fn direct_is_the_owners_and_its_bots_alone() {
     // A worker the bot ran from direct reports to t15: refused, with what to do instead.
     let err = route(&book, "t20", "t15", None, false).unwrap_err();
     assert_eq!(err.kind, "direct_owner_only");
-    assert!(err.message.contains("t15") && err.hint.contains("hc send t15"), "{err:?}");
+    assert!(err.message.contains("t15") && err.hint.contains("qc send t15"), "{err:?}");
     assert_eq!(
         route(&book, &task, &direct, None, false).unwrap_err().kind,
         "direct_owner_only",

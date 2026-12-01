@@ -6,10 +6,10 @@ use crate::bots::types::*;
 use crate::mail::{Book, OWNER, Stage};
 
 fn not_found(bot: &str) -> RpcError {
-    RpcError::new("not_found", format!("no bot {bot:?}"), "see hc bots")
+    RpcError::new("not_found", format!("no bot {bot:?}"), "see qc bots")
 }
 
-/// One bot as `hc bots` shows it, from its file, the book and the terminals.
+/// One bot as `qc bots` shows it, from its file, the book and the terminals.
 fn view(core: &Core, book: &Book, id: &str) -> BotView {
     let file = crate::bots::read(&core.paths, id);
     let dir = crate::bots::dir(&core.paths).join(id);
@@ -104,7 +104,7 @@ fn conversation(core: &Core, bot: &str, thread: &str) -> Result<Conv, RpcError> 
         return Err(not_found(bot));
     }
     core.mail.read(conversations).into_iter().find(|c| c.bot == bot && c.thread == thread).ok_or_else(|| {
-        RpcError::new("not_found", format!("{bot} has no conversation {thread:?}"), format!("see hc bots show {bot}"))
+        RpcError::new("not_found", format!("{bot} has no conversation {thread:?}"), format!("see qc bots show {bot}"))
     })
 }
 

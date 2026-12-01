@@ -1,4 +1,4 @@
-//! `hc run` works like a bash tool: it waits until the program is not
+//! `qc run` works like a bash tool: it waits until the program is not
 //! working (it exits, or says it is idle, done, blocked or error) and hands
 //! back the output, the exit code as its own. A timeout leaves it running.
 
@@ -109,13 +109,13 @@ fn callers_use_the_cores_terminal_identity() {
 #[test]
 fn a_quick_command_returns_its_output_and_exit_code_and_leaves_no_note() {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "0".into()));
+    s.env.push(("QC_QUIET_MS".into(), "0".into()));
     let parent = run(&s, &["sh", "-c", &script(&s, "r state=idle; cat")]);
-    let out = s.cmd().env("HC_TERMINAL_ID", &parent).args(["run", "sh", "-c", "echo hi; exit 3"]).output().unwrap();
+    let out = s.cmd().env("QC_TERMINAL_ID", &parent).args(["run", "sh", "-c", "echo hi; exit 3"]).output().unwrap();
     assert_eq!(out.status.code(), Some(3), "the program's exit code");
     assert!(String::from_utf8_lossy(&out.stdout).contains("hi"));
     std::thread::sleep(std::time::Duration::from_millis(500));
-    assert!(!text(&s, &parent).contains("<hc>"), "it saw the exit itself: no note\n{}", text(&s, &parent));
+    assert!(!text(&s, &parent).contains("<qc>"), "it saw the exit itself: no note\n{}", text(&s, &parent));
 
     let (code, out) = hc(&s, &["run", "echo a && echo b | tr b c"]);
     assert_eq!(code, 0);
@@ -140,7 +140,7 @@ fn pagers_never_hold_a_run_and_huge_output_keeps_its_tail() {
     let (code, out) = hc(&s, &["run", "awk 'BEGIN{for(i=1;i<=1000;i++) printf \"%0180d\\n\", i}'"]);
     assert_eq!(code, 0);
     assert!(out.len() < 60_000, "capped: {} bytes", out.len());
-    assert!(out.starts_with("[hc] earlier output cut: hc read t"), "{}", &out[..100]);
+    assert!(out.starts_with("[qc] earlier output cut: qc read t"), "{}", &out[..100]);
     assert!(out.trim_end().ends_with(&format!("{:0180}", 1000)), "the tail is kept");
 }
 

@@ -5,17 +5,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 nice -n 10 cargo build --release
-bin="${HC_INSTALL_DIR:-$HOME/.local/bin}"
+bin="${QC_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$bin"
 if [ "$(uname -s)" = Darwin ]; then
-  app="target/release/Herdr Core.app"
+  app="target/release/Quoterm Core.app"
   rm -rf "$app"
-  sh scripts/mac-bundle target/release/herdr-core "$app"
+  sh scripts/mac-bundle target/release/qc "$app"
   bash scripts/mac-sign "$app"
-  "$app/Contents/MacOS/herdr-core" --hc-install-bundle "$app/Contents/MacOS/herdr-core" "$bin/herdr-core"
+  "$app/Contents/MacOS/qc" --hc-install-bundle "$app/Contents/MacOS/qc" "$bin/qc"
 else
-  install -m 755 target/release/herdr-core "$bin/herdr-core.new"
-  mv -f "$bin/herdr-core.new" "$bin/herdr-core"
+  install -m 755 target/release/qc "$bin/qc.new"
+  mv -f "$bin/qc.new" "$bin/qc"
 fi
 [ -e "$bin/hc" ] || [ -L "$bin/hc" ] || ln -s herdr-core "$bin/hc"
-sh scripts/restart-core.sh "$bin/herdr-core"
+sh scripts/restart-core.sh "$bin/qc"

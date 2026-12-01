@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 fn session() -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "600".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1500".into()));
+    s.env.push(("QC_QUIET_MS".into(), "600".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1500".into()));
     s
 }
 
@@ -30,7 +30,7 @@ fn status(s: &Session, t: &str) -> Value {
 #[test]
 fn a_send_into_a_starting_agent_waits_for_its_screen_to_settle() {
     let mut s = session();
-    s.env.push(("HC_SETTLE_MS".into(), "800".into()));
+    s.env.push(("QC_SETTLE_MS".into(), "800".into()));
     // Like Pi: it reports at once, then keeps setting up and loses what is typed meanwhile.
     let t = s.json(&[
         "run",
@@ -50,7 +50,7 @@ fn a_send_into_a_starting_agent_waits_for_its_screen_to_settle() {
 #[test]
 fn an_immediate_send_waits_even_before_the_first_output() {
     let mut s = session();
-    s.env.push(("HC_SETTLE_MS".into(), "800".into()));
+    s.env.push(("QC_SETTLE_MS".into(), "800".into()));
     let t = run(
         &s,
         "sleep 0.4; stty -echo; while read -r -t 0.01 l; do :; done; \
@@ -64,7 +64,7 @@ fn an_immediate_send_waits_even_before_the_first_output() {
 #[test]
 fn a_send_refuses_a_starting_program_that_never_settles() {
     let mut s = session();
-    s.env.push(("HC_SETTLE_MS".into(), "800".into()));
+    s.env.push(("QC_SETTLE_MS".into(), "800".into()));
     let t = run(&s, "stty -echo; while :; do echo booting; sleep 0.1; done");
     shows(&s, &t, "booting");
     let (_, err) = s.err(&["send", &t, "hello"]);
@@ -169,7 +169,7 @@ fn agents_wait_for_a_person_to_pause() {
 #[test]
 fn a_send_waits_for_the_person_to_send_or_clear_their_draft() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "2000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "2000".into()));
     let t = s.json(&["run", "--bg", "sh", "-c", BYTES])["address"].as_str().unwrap().to_string();
     let mut person = Viewer::attach(&s, &t, 80, 24, json!({}));
     for clear in [b"\r".as_slice(), b"\x7f\x7f\x7f"] {
@@ -203,7 +203,7 @@ fn a_send_waits_for_the_person_to_send_or_clear_their_draft() {
 #[test]
 fn planned_restart_keeps_the_draft_and_its_original_deadline() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "4000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "4000".into()));
     let t = s.json(&["run", "--bg", "sh", "-c", BYTES])["address"].as_str().unwrap().to_string();
     let mut person = Viewer::attach(&s, &t, 80, 24, json!({}));
     person.typed(b"draft");
@@ -229,7 +229,7 @@ fn planned_restart_keeps_the_draft_and_its_original_deadline() {
 fn invalid_delivery_durations_use_defaults_without_losing_the_terminal() {
     let s = session();
     let t = s.json(&["run", "--bg", "cat"])["address"].as_str().unwrap().to_string();
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     for setting in ["draft_wait", "notes_quiet"] {
         for value in ["inf", "-inf", "nan", "1e100"] {
@@ -245,9 +245,9 @@ fn invalid_delivery_durations_use_defaults_without_losing_the_terminal() {
 #[test]
 fn draft_wait_config_releases_a_send_and_zero_keeps_only_the_quiet_pause() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "5000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "5000".into()));
     let t = s.json(&["run", "--bg", "sh", "-c", BYTES])["address"].as_str().unwrap().to_string();
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     let mut person = Viewer::attach(&s, &t, 80, 24, json!({}));
     for (seconds, minimum, maximum) in [(2.0, 1900, 4000), (0.0, 500, 1600)] {
@@ -263,7 +263,7 @@ fn draft_wait_config_releases_a_send_and_zero_keeps_only_the_quiet_pause() {
 #[test]
 fn an_abandoned_draft_send_never_types_and_does_not_hold_up_interrupt() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "2000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "2000".into()));
     let t = run(&s, &format!("r state=idle; {BYTES}"));
     wait_until("reported", || get(&s, &t)["reported"] == true);
     let mut person = Viewer::attach(&s, &t, 80, 24, json!({}));
@@ -337,7 +337,7 @@ fn half_closed_callers_keep_their_sends() {
 #[test]
 fn held_sends_keep_order_and_leave_interrupt_free_during_the_next_draft() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "5000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "5000".into()));
     let t = run(&s, &format!("r state=idle; {BYTES}"));
     wait_until("reported", || get(&s, &t)["reported"] == true);
     let mut person = Viewer::attach(&s, &t, 80, 24, json!({}));
@@ -364,7 +364,7 @@ fn held_sends_keep_order_and_leave_interrupt_free_during_the_next_draft() {
 #[test]
 fn agent_clear_keys_end_the_tracked_draft() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "5000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "5000".into()));
     let t = run(&s, BYTES);
     let mut person = Viewer::attach(&s, &t, 80, 24, json!({}));
     for clear in ["enter", "ctrl+c", "ctrl+u"] {

@@ -9,7 +9,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 #[test]
 fn the_registry_is_private_even_with_a_leftover_temp_file() {
     let s = Session::new();
-    let state = s.root.join("state/herdr-core/test");
+    let state = s.root.join("state/quoterm-core/test");
     run(&s, &["sleep", "600"]);
     let registry = state.join("terminals.json");
     assert_eq!(fs::metadata(&registry).unwrap().permissions().mode() & 0o777, 0o600);
@@ -23,7 +23,7 @@ fn the_registry_is_private_even_with_a_leftover_temp_file() {
 #[test]
 fn a_linked_registry_temp_file_is_replaced_without_changing_its_target() {
     let s = Session::new();
-    let state = s.root.join("state/herdr-core/test");
+    let state = s.root.join("state/quoterm-core/test");
     let tmp = state.join("terminals.tmp");
     let other = s.root.join("other");
     run(&s, &["sleep", "600"]);
@@ -43,7 +43,7 @@ fn a_linked_registry_temp_file_is_replaced_without_changing_its_target() {
 #[test]
 fn failed_registry_and_stderr_writes_do_not_stop_persistence() {
     let s = Session::new();
-    let state = s.root.join("state/herdr-core/test");
+    let state = s.root.join("state/quoterm-core/test");
     fs::create_dir_all(&state).unwrap();
     symlink("/dev/full", state.join("core.log")).unwrap();
     let before = run(&s, &["sleep", "600"]);
@@ -70,7 +70,7 @@ fn failed_registry_and_stderr_writes_do_not_stop_persistence() {
 #[test]
 fn failed_environment_and_stderr_writes_do_not_block_restart() {
     let s = Session::new();
-    let state = s.root.join("state/herdr-core/test");
+    let state = s.root.join("state/quoterm-core/test");
     fs::create_dir_all(&state).unwrap();
     symlink("/dev/full", state.join("core.log")).unwrap();
     let t = run(&s, &["sleep", "600"]);
@@ -84,7 +84,7 @@ fn failed_environment_and_stderr_writes_do_not_block_restart() {
 #[test]
 fn server_stop_replies_when_its_registry_flush_times_out() {
     let s = Session::new();
-    let state = s.root.join("state/herdr-core/test");
+    let state = s.root.join("state/quoterm-core/test");
     fs::create_dir_all(&state).unwrap();
     symlink("/dev/full", state.join("core.log")).unwrap();
     s.json(&["server", "status"]);

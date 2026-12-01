@@ -6,7 +6,7 @@ use std::process::Command;
 type Reference = BTreeMap<String, String>;
 
 fn read_help(words: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_herdr-core"))
+    let output = Command::new(env!("CARGO_BIN_EXE_qc"))
         .args(words)
         .env("NO_COLOR", "1")
         .env("COLUMNS", "100")
@@ -16,8 +16,8 @@ fn read_help(words: &[&str]) -> String {
     String::from_utf8(output.stdout)
         .unwrap()
         .replace("\r\n", "\n")
-        .replace("Usage: herdr-core.exe", "Usage: hc")
-        .replace("Usage: herdr-core", "Usage: hc")
+        .replace("Usage: qc.exe", "Usage: qc")
+        .replace("Usage: herdr-core", "Usage: qc")
 }
 
 fn reference() -> Reference {
@@ -61,7 +61,7 @@ fn render(reference: &Reference) -> String {
          [Start here](../README.md) for a short tour.\n",
     );
     for (path, help) in reference {
-        let title = format!("hc {path}").trim().to_owned();
+        let title = format!("qc {path}").trim().to_owned();
         let help = if path.is_empty() { read_help(&["--help"]) } else { help.clone() };
         doc.push_str(&format!("\n## {title}\n\n```text\n{help}```\n"));
     }
@@ -74,7 +74,7 @@ fn check_span(span: &str, reference: &Reference) -> Result<(), String> {
         span.split(['\'', '"']).enumerate().map(|(i, s)| if i % 2 == 0 { s } else { "_" }).collect::<Vec<_>>().join("");
     let tokens: Vec<_> = unquoted.split_whitespace().collect();
     let start = tokens.iter().enumerate().position(|(i, w)| {
-        *w == "hc" && (tokens[..i].iter().all(|w| w.contains('=')) || i > 0 && tokens[i - 1] == "|")
+        *w == "qc" && (tokens[..i].iter().all(|w| w.contains('=')) || i > 0 && tokens[i - 1] == "|")
     });
     if start.is_none() && !tokens.first().is_some_and(|w| w.starts_with("--") && *w != "---") {
         return Ok(());
@@ -95,7 +95,7 @@ fn check_span(span: &str, reference: &Reference) -> Result<(), String> {
             }
             .or_else(|| ["--skill", "--licenses"].contains(&flag).then_some(false));
             let Some(takes_value) = known else {
-                return Err(format!("unknown flag {flag} for hc {path}"));
+                return Err(format!("unknown flag {flag} for qc {path}"));
             };
             if takes_value && !word.contains('=') {
                 i += 1;
@@ -107,7 +107,7 @@ fn check_span(span: &str, reference: &Reference) -> Result<(), String> {
                 }
                 path = format!("{path} {word}").trim().into();
                 if !reference.contains_key(&path) {
-                    return Err(format!("unknown command hc {path}"));
+                    return Err(format!("unknown command qc {path}"));
                 }
             } else if matches!(path.as_str(), "run" | "exec") {
                 break;
@@ -136,7 +136,7 @@ fn help_reference_and_examples_are_current() {
     let reference = reference();
     let rendered = render(&reference);
     let generated = root.join("docs/commands.md");
-    if std::env::var_os("HC_UPDATE_DOCS").is_some() {
+    if std::env::var_os("QC_UPDATE_DOCS").is_some() {
         std::fs::create_dir_all(generated.parent().unwrap()).unwrap();
         std::fs::write(&generated, &rendered).unwrap();
     }
@@ -170,30 +170,30 @@ fn help_reference_and_examples_are_current() {
 fn checker_catches_drift_without_treating_program_arguments_as_hc_flags() {
     let reference = reference();
     for good in [
-        "hc machine add --via 'ssh -p 2222 host' --name box",
-        "hc run --bg pi --provider whatever",
-        "hc exec --on box git diff --stat",
-        "hc file read --on box /srv/app/a.rs --limit 10",
-        "hc send review 'check hc nonsense --not-an-hc-flag'",
+        "qc machine add --via 'ssh -p 2222 host' --name box",
+        "qc run --bg pi --provider whatever",
+        "qc exec --on box git diff --stat",
+        "qc file read --on box /srv/app/a.rs --limit 10",
+        "qc send review 'check qc nonsense --not-an-hc-flag'",
         "--via",
         "--old X --new Y",
-        "HC_SESSION=scratch hc ls",
-        "printf hello | hc exec -i cat",
+        "QC_SESSION=scratch qc ls",
+        "printf hello | qc exec -i cat",
     ] {
         assert!(check_span(good, &reference).is_ok(), "{good}");
     }
     for bad in [
-        "hc made-up",
-        "hc machine nope",
-        "hc run --bgg pi",
-        "hc ls --via box",
-        "hc --agent-help",
+        "qc made-up",
+        "qc machine nope",
+        "qc run --bgg pi",
+        "qc ls --via box",
+        "qc --agent-help",
         "--agent-help",
         "--old X --typo Y",
     ] {
         assert!(check_span(bad, &reference).is_err(), "{bad}");
     }
-    let errors = check_markdown("README.md", "prose hc nonsense\n`hc nope`\n```sh\nhc ls --oops\n```", &reference);
+    let errors = check_markdown("README.md", "prose qc nonsense\n`qc nope`\n```sh\nhc ls --oops\n```", &reference);
     assert_eq!(errors.len(), 2);
     assert!(errors[0].starts_with("README.md:2:"));
     assert!(errors[1].starts_with("README.md:4:"));

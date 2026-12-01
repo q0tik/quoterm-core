@@ -1,7 +1,7 @@
-hc - run programs and coding agents in terminals that stay alive
+qc - run programs and coding agents in terminals that stay alive
 
-Usage: hc <command> [options]
-       hc               pick a terminal and attach (new… on top)
+Usage: qc <command> [options]
+       qc               pick a terminal and attach (new… on top)
 
 Terminals
   run <cmd|template> [task]   run it and wait like a shell (--bg: don't wait)
@@ -27,7 +27,7 @@ Talk to programs
                               conversation (--skill: Mail)
   item add|ls|show|ask|answer|done|...
                               work cards for the owner, questions it answers
-                              (hc item --help)
+                              (qc item --help)
   bots [show|wake|restart]    bots: a folder, a conversation per piece of work
   routines [run|login]        bots' routines on a schedule; login on: start the
                               core at login so they run with the app closed
@@ -48,24 +48,24 @@ More
   update [--version X|--from <file>]   latest release, at least X, or a build
   machine add|ls|login|update|rename|rm   other machines, over ssh or a command
                               (--via 'fly ssh console -a x --pty=false -C')
-  connect                     the API over stdin/stdout (ssh box hc connect)
+  connect                     the API over stdin/stdout (ssh box qc connect)
   schema                      the API as JSON Schema, for app builders
 
 <t> is an address like t7 or t1b, or a name. In a terminal, attach, read, get,
 kill, rm, wait and interrupt pick one when it's left out.
 Options: --json (default when piped; run and read print text), -V --version,
---licenses (what hc includes, and their licenses).
-Per command: hc <command> --help
-Settings: ~/.config/herdr-core/config.toml. notes = false: hc types nothing
-on its own (no notes to parent agents, no <hc> tags on messages).
+--licenses (what qc includes, and their licenses).
+Per command: qc <command> --help
+Settings: ~/.config/quoterm-core/config.toml. notes = false: qc types nothing
+on its own (no notes to parent agents, no <qc> tags on messages).
 shell = ["nu"] overrides the shell for new terminals and keep recovery.
 draft_wait = 60: seconds a draft holds sends and notes after your last key;
 0 keeps only the quiet pause. Changes apply to the next delivery.
 
 Examples
-  hc run --on vps "cd app && npm test"     like ssh, in a terminal that stays
-  hc run --bg claude                       Claude Code in a new terminal
-  hc attach t3                             take it over
-  hc run reviewer "review src/x.rs"        a template with a task
+  qc run --on vps "cd app && npm test"     like ssh, in a terminal that stays
+  qc run --bg claude                       Claude Code in a new terminal
+  qc attach t3                             take it over
+  qc run reviewer "review src/x.rs"        a template with a task
 
-Agent? Run: hc --skill
+Agent? Run: qc --skill

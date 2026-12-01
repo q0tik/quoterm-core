@@ -28,7 +28,7 @@ fn the_bundle_is_shown_as_quoterm_core_but_keeps_herdrs_identity() {
     let plist = include_str!("../../../distribution/macos-Info.plist");
     for kept in [
         "<key>CFBundleIdentifier</key><string>dev.herdr.core</string>",
-        "<key>CFBundleExecutable</key><string>herdr-core</string>",
+        "<key>CFBundleExecutable</key><string>qc</string>",
         "<key>CFBundleName</key><string>Quoterm Core</string>",
         "<key>CFBundleDisplayName</key><string>Quoterm Core</string>",
     ] {
@@ -96,7 +96,7 @@ fn mac_sign_uses_runtime_and_entitlements_even_for_ad_hoc_builds() {
     assert!(calls.contains("--identifier dev.herdr.core"), "{calls}");
     assert!(calls.contains("--verify --strict"), "{calls}");
     let lines: Vec<_> = calls.lines().collect();
-    assert!(lines[0].ends_with("/Contents/MacOS/herdr-core"), "nested executable first: {calls}");
+    assert!(lines[0].ends_with("/Contents/MacOS/qc"), "nested executable first: {calls}");
     assert!(lines[1].ends_with("/herdr-core"), "then bundle: {calls}");
 }
 
@@ -104,15 +104,15 @@ fn mac_sign_uses_runtime_and_entitlements_even_for_ad_hoc_builds() {
 fn release_archive_binaries_verify_independently() {
     let s = Scratch::new();
     let bin = s.root.join("herdr-core");
-    let app = s.root.join("Herdr Core.app");
-    std::fs::copy(env!("CARGO_BIN_EXE_herdr-core"), &bin).unwrap();
+    let app = s.root.join("Quoterm Core.app");
+    std::fs::copy(env!("CARGO_BIN_EXE_qc"), &bin).unwrap();
     if !cfg!(target_os = "macos") {
         // Model resource sealing: an executable copied out of a signed bundle
         // fails verification until signed again as a standalone target.
         stub(
             &s,
             "codesign",
-            "for last; do :; done\ncase $1 in --force) if [ -d \"$last/Contents\" ]; then echo sealed > \"$last/Contents/MacOS/herdr-core\"; else echo standalone > \"$last\"; fi ;; --verify) if [ -f \"$last\" ]; then grep -q standalone \"$last\"; fi ;; esac",
+            "for last; do :; done\ncase $1 in --force) if [ -d \"$last/Contents\" ]; then echo sealed > \"$last/Contents/MacOS/qc\"; else echo standalone > \"$last\"; fi ;; --verify) if [ -f \"$last\" ]; then grep -q standalone \"$last\"; fi ;; esac",
         );
     }
     let archive = s.root.join("release.tar.gz");
@@ -130,7 +130,7 @@ fn release_archive_binaries_verify_independently() {
     assert!(Command::new("tar").arg("-xzf").arg(archive).arg("-C").arg(&extracted).status().unwrap().success());
     let standalone = s.root.join("bare-herdr-core");
     std::fs::rename(extracted.join("herdr-core"), &standalone).unwrap();
-    for path in [extracted.join("Herdr Core.app"), standalone] {
+    for path in [extracted.join("Quoterm Core.app"), standalone] {
         let out = Command::new("codesign")
             .args(["--verify", "--strict"])
             .arg(&path)
@@ -145,7 +145,7 @@ fn release_archive_binaries_verify_independently() {
 #[test]
 fn production_signing_covers_both_release_targets() {
     let workflow = std::fs::read_to_string(format!("{ROOT}/.github/workflows/release.yml")).unwrap();
-    for target in ["Herdr Core.app", "herdr-core"] {
+    for target in ["Quoterm Core.app", "qc"] {
         for script in ["mac-sign", "mac-notarize"] {
             assert!(workflow.contains(&format!("scripts/{script} 'target/${{{{ matrix.target }}}}/release/{target}'")));
         }
@@ -245,7 +245,7 @@ fn release_builds_get_quoterms_certificate_only_from_tags() {
 #[test]
 fn a_tag_fails_unless_signed_as_meant() {
     let workflow = std::fs::read_to_string(format!("{ROOT}/.github/workflows/release.yml")).unwrap();
-    for target in ["Herdr Core.app", "herdr-core"] {
+    for target in ["Quoterm Core.app", "qc"] {
         assert!(
             workflow
                 .contains(&format!("scripts/mac-check-signature 'target/${{{{ matrix.target }}}}/release/{target}'")),

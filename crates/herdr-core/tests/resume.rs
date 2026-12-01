@@ -49,7 +49,7 @@ case "$1" in
             touch "$RESUME_CLEARED"
         fi
         if [ "$1" = survive ]; then
-            exec env -u HC_SCOPE sh -c 'trap "" HUP; touch "$RESUME_TRIGGER"; while [ ! -f "$RESUME_CLEARED" ]; do sleep 0.03; done' </dev/null >/dev/null 2>&1
+            exec env -u QC_SCOPE sh -c 'trap "" HUP; touch "$RESUME_TRIGGER"; while [ ! -f "$RESUME_CLEARED" ]; do sleep 0.03; done' </dev/null >/dev/null 2>&1
         fi
         read -r line || :
         ;;
@@ -84,7 +84,7 @@ impl Fixture {
             ("RESUME_CLEARED", root.join("cleared")),
             ("ENV", root.join("sh-profile")),
             ("ZDOTDIR", root.clone()),
-            ("HC_FOREGROUND_MS", PathBuf::from("30")),
+            ("QC_FOREGROUND_MS", PathBuf::from("30")),
             ("OSC7577_TOKEN", PathBuf::from("inherited-token")),
         ] {
             session.env.push((key.into(), value.to_str().unwrap().into()));
@@ -130,7 +130,7 @@ impl Fixture {
     }
 
     fn state(&self) -> PathBuf {
-        self.session.root.join("state/herdr-core/test")
+        self.session.root.join("state/quoterm-core/test")
     }
 
     fn has_word(&self, t: &str) -> bool {

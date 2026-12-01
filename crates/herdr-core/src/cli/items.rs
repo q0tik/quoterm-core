@@ -1,4 +1,4 @@
-//! `hc item …`: an agent's work cards for the owner (see ITEMS.md).
+//! `qc item …`: an agent's work cards for the owner (see ITEMS.md).
 
 use super::*;
 use crate::items::types::*;
@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 const NOTES_ASK: &str = "Notes:
   Ask the owner here, never as text on screen or by mail: each --option and --recommended
-  belongs to the --ask before it. The answer comes back as mail (<hc mail=... item=...>):
-  read it with hc item show, act, then hc mail ack it.";
+  belongs to the --ask before it. The answer comes back as mail (<qc mail=... item=...>):
+  read it with qc item show, act, then qc mail ack it.";
 const NOTES_SET: &str = "Notes:
   waiting needs --note (what it waits for), cancelled needs --reason, needs-you needs --comment
   or an open question. A closed item reopens with --status planned or in-progress.

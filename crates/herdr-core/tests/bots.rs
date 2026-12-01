@@ -19,7 +19,7 @@ resume() {
     printf '\033]7577;%s:mac=%s\033\\' "$body" "${mac%% *}"
 }
 stty -echo
-echo "started:${1:-fresh} bot=$HC_BOT conv=$HC_CONV dir=$HC_BOT_DIR"
+echo "started:${1:-fresh} bot=$QC_BOT conv=$QC_CONV dir=$QC_BOT_DIR"
 [ -n "$OSC7577_TOKEN" ] && resume
 r state=idle
 while read -r l; do r state=working; echo "got:$l"; r state=idle; done
@@ -27,8 +27,8 @@ while read -r l; do r state=working; echo "got:$l"; r state=idle; done
 
 fn session(extra: &[(&str, &str)]) -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     for (k, v) in extra {
         s.env.push((k.to_string(), v.to_string()));
     }
@@ -42,15 +42,15 @@ fn bot(s: &Session, id: &str, extra: &str) {
 }
 
 fn bot_running(s: &Session, id: &str, agent: &str, extra: &str) {
-    let dir = s.root.join("config/herdr-core/bots").join(id);
+    let dir = s.root.join("config/quoterm-core/bots").join(id);
     std::fs::create_dir_all(&dir).unwrap();
     let text = format!("---\nname: [{id}] Bot\ncommand: {agent}\n{extra}---\nYou are bot {id}.\n");
     std::fs::write(dir.join("bot.md"), text).unwrap();
 }
 
 fn as_(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
@@ -131,10 +131,10 @@ fn mail_to_a_bot_opens_direct_and_a_terminal_that_hears_who_it_is_first() {
     assert_eq!(rec["labels"], serde_json::json!({"bot": "cto", "conv": "th1", "kind": "direct"}));
     wait_message(&s, "m1", "delivered");
     let shown = text(&s, &t);
-    let intro = shown.find("got:<hc conversation=\"bot:cto#th1\" kind=\"direct\"").expect(&shown);
+    let intro = shown.find("got:<qc conversation=\"bot:cto#th1\" kind=\"direct\"").expect(&shown);
     assert!(shown.contains("got:You are bot cto."), "{shown}");
-    assert!(shown.find("got:<hc mail=\"m1\"").expect(&shown) > intro, "the introduction comes before mail");
-    let dir = s.root.join("config/herdr-core/bots/cto");
+    assert!(shown.find("got:<qc mail=\"m1\"").expect(&shown) > intro, "the introduction comes before mail");
+    let dir = s.root.join("config/quoterm-core/bots/cto");
     assert!(shown.contains(&format!("started:fresh bot=cto conv=th1 dir={}", dir.display())), "{shown}");
     let b = s.json(&["bots", "show", "cto"]);
     assert_eq!((b["live"].as_u64(), b["max_live"].as_u64()), (Some(0), Some(4)), "direct is outside the limit");
@@ -145,7 +145,7 @@ fn mail_to_a_bot_opens_direct_and_a_terminal_that_hears_who_it_is_first() {
 
 #[test]
 fn a_quiet_conversation_sleeps_keeping_its_resume_and_new_mail_wakes_it_resumed() {
-    let s = session(&[("HC_BOT_SLEEP_MS", "1500")]);
+    let s = session(&[("QC_BOT_SLEEP_MS", "1500")]);
     bot(&s, "cto", "");
     let mut events = s.connect();
     assert!(events.call(1, "events.subscribe", serde_json::json!({}))["result"].is_object());
@@ -179,7 +179,7 @@ fn a_quiet_conversation_sleeps_keeping_its_resume_and_new_mail_wakes_it_resumed(
 
 #[test]
 fn sleep_takes_back_an_unanswered_message_which_waits_for_the_next_waking() {
-    let s = session(&[("HC_BOT_SLEEP_MS", "1500")]);
+    let s = session(&[("QC_BOT_SLEEP_MS", "1500")]);
     bot(&s, "cto", "");
     s.json(&["mail", "send", "bot:cto", "please answer", "--new"]);
     let c = wait_conv(&s, "cto", "th1", "live");
@@ -197,12 +197,12 @@ fn sleep_takes_back_an_unanswered_message_which_waits_for_the_next_waking() {
     let m = wait_message(&s, "m1", "delivered");
     assert_eq!(m["attempts"], 2);
     let shown = text(&s, &second);
-    assert!(shown.contains("got:<hc mail=\"m1\"") && shown.contains("again=\"2\""), "{shown}");
+    assert!(shown.contains("got:<qc mail=\"m1\"") && shown.contains("again=\"2\""), "{shown}");
 }
 
 #[test]
 fn a_conversation_with_a_live_child_stays_awake_until_the_child_ends() {
-    let s = session(&[("HC_BOT_SLEEP_MS", "1000")]);
+    let s = session(&[("QC_BOT_SLEEP_MS", "1000")]);
     bot(&s, "cto", "");
     s.json(&["mail", "send", "bot:cto", "start a worker", "--new"]);
     let t = wait_conv(&s, "cto", "th1", "live")["terminal"].as_str().unwrap().to_string();
@@ -218,7 +218,7 @@ fn a_conversation_with_a_live_child_stays_awake_until_the_child_ends() {
 
 #[test]
 fn a_fifth_conversation_waits_busy_then_puts_the_quietest_to_sleep() {
-    let s = session(&[("HC_BOT_EVICT_MS", "4000")]);
+    let s = session(&[("QC_BOT_EVICT_MS", "4000")]);
     bot(&s, "cto", "");
     let mut terminals = vec![];
     for n in 1..=4 {
@@ -277,7 +277,7 @@ fn restarting_direct_archives_it_and_opens_a_fresh_one() {
     );
     assert!(!live(&s, &old));
     let new = fresh["terminal"].as_str().unwrap().to_string();
-    wait_until("its introduction", || text(&s, &new).contains("previous=\"hc mail ls --thread th1\""));
+    wait_until("its introduction", || text(&s, &new).contains("previous=\"qc mail ls --thread th1\""));
     let th1 = &s.json(&["mail", "ls", "--thread", "th1"])["threads"][0];
     assert_eq!(th1["labels"]["archived"], "1");
     let convs: Vec<String> = s.json(&["bots", "show", "cto"])["conversations"]
@@ -293,7 +293,7 @@ fn restarting_direct_archives_it_and_opens_a_fresh_one() {
 
 #[test]
 fn a_worker_reporting_to_a_sleeping_conversations_old_terminal_wakes_it() {
-    let s = session(&[("HC_BOT_SLEEP_MS", "1000")]);
+    let s = session(&[("QC_BOT_SLEEP_MS", "1000")]);
     bot(&s, "cto", "");
     s.json(&["mail", "send", "bot:cto", "delegate this", "--new"]);
     let old = wait_conv(&s, "cto", "th1", "live")["terminal"].as_str().unwrap().to_string();
@@ -314,7 +314,7 @@ fn a_worker_reporting_to_a_sleeping_conversations_old_terminal_wakes_it() {
 
 #[test]
 fn waking_listing_and_mail_at_once_never_hang() {
-    let s = session(&[("HC_BOT_SLEEP_MS", "300")]);
+    let s = session(&[("QC_BOT_SLEEP_MS", "300")]);
     bot(&s, "cto", "");
     s.json(&["mail", "send", "bot:cto", "start", "--new"]);
     wait_conv(&s, "cto", "th1", "live");
@@ -345,7 +345,7 @@ fn the_bots_manual_is_its_own_skill_page() {
     let out = Session::new().hc(&["--skill", "bots"]);
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("# Bots") && text.contains("## Sleep and waking") && text.contains("hc bots wake"), "{text}");
+    assert!(text.contains("# Bots") && text.contains("## Sleep and waking") && text.contains("qc bots wake"), "{text}");
 }
 
 #[test]

@@ -105,7 +105,7 @@ fn filters_pick_terminals_by_address_or_label() {
 #[test]
 fn a_subscriber_that_falls_behind_gets_missed_and_a_snapshot() {
     let mut s = Session::new();
-    s.env.push(("HC_HEARTBEAT_MS".into(), "100".into()));
+    s.env.push(("QC_HEARTBEAT_MS".into(), "100".into()));
     s.json(&["server", "start"]);
     let mut slow = s.connect();
     slow.call(1, "events.subscribe", json!({}));

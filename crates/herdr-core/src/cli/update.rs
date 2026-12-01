@@ -1,12 +1,12 @@
-//! `hc update`: swap this hc for another build, keep the terminals running.
+//! `qc update`: swap this qc for another build, keep the terminals running.
 
 use super::*;
 
-/// What a binary says it is (`hc 0.2.0`), if it is a working hc.
+/// What a binary says it is (`qc 0.2.0`), if it is a working qc.
 pub(super) fn version_of(path: &std::path::Path) -> Option<String> {
     let out = std::process::Command::new(path).arg("--version").stdin(std::process::Stdio::null()).output().ok()?;
     let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    (out.status.success() && v.starts_with("hc ")).then_some(v)
+    (out.status.success() && v.starts_with("qc ")).then_some(v)
 }
 
 /// A release name for `--version`: `0.1.4`, or Quoterm's `0.1.4-qt.2` (it goes into a URL).
@@ -36,21 +36,21 @@ fn version_key(s: &str) -> Option<(u64, u64, u64, u64)> {
     parts.next().is_none().then_some(key)
 }
 
-/// `hc 0.1.9` is older than `hc 0.2.0`, `hc 0.1.9` than `hc 0.1.9-qt.1`;
+/// `qc 0.1.9` is older than `qc 0.2.0`, `qc 0.1.9` than `qc 0.1.9-qt.1`;
 /// anything unparsed is not older.
 pub(super) fn older(a: &str, b: &str) -> bool {
-    let key = |v: &str| version_key(v.strip_prefix("hc ")?);
+    let key = |v: &str| version_key(v.strip_prefix("qc ")?);
     matches!((key(a), key(b)), (Some(a), Some(b)) if a < b)
 }
 
 /// The installed binary can be current while a core started before it was
 /// replaced is still running. Do not start a core just to check its version.
 pub(super) fn up_to_date(paths: &Paths, release: &str, human: String) -> Result<Out, RpcError> {
-    let this = format!("hc {}", env!("CARGO_PKG_VERSION"));
+    let this = format!("qc {}", env!("CARGO_PKG_VERSION"));
     let mut out = Out { json: json!({"release": release, "now": this, "updated": false}), human };
     if let Some(stream) = client::connect_existing(paths) {
         let status = client::call(&stream, "server.status", json!({}))?;
-        if older(&format!("hc {}", status["version"].as_str().unwrap_or_default()), &this) {
+        if older(&format!("qc {}", status["version"].as_str().unwrap_or_default()), &this) {
             client::call(&stream, "server.restart", json!({}))?;
             wait_closed(&stream);
             let status = call(paths, "server.status", json!({}))?;
@@ -62,9 +62,9 @@ pub(super) fn up_to_date(paths: &Paths, release: &str, human: String) -> Result<
     Ok(out)
 }
 
-/// Swaps the binary this hc runs from for `from`, then restarts the core
+/// Swaps the binary this qc runs from for `from`, then restarts the core
 /// the planned way: every terminal keeps running. One swap path, for people
-/// and for apps that bundle hc.
+/// and for apps that bundle qc.
 pub(super) fn update(paths: &Paths, from: &std::path::Path, force: bool) -> Result<Out, RpcError> {
     let source = crate::platform::update_source(from);
     let from = source.as_path();
@@ -85,12 +85,12 @@ pub(super) fn update(paths: &Paths, from: &std::path::Path, force: bool) -> Resu
         };
         return Err(refused(format!("{shown} belongs to {manager}"), how));
     }
-    let was = format!("hc {}", env!("CARGO_PKG_VERSION"));
-    let now = version_of(from).ok_or_else(|| refused(format!("{} is not a working hc", from.display()), ""))?;
+    let was = format!("qc {}", env!("CARGO_PKG_VERSION"));
+    let now = version_of(from).ok_or_else(|| refused(format!("{} is not a working qc", from.display()), ""))?;
     if older(&now, &was) && !force {
         return Err(refused(format!("{now} is older than this {was}"), "--force to go back anyway"));
     }
-    // Staged beside it, checked, then swapped in: never a half-written hc.
+    // Staged beside it, checked, then swapped in: never a half-written qc.
     crate::platform::swap_in(from, &dest, |staged| version_of(staged).as_deref() == Some(now.as_str())).map_err(
         |e| match (e.kind(), crate::platform::bundle_update_hint()) {
             (std::io::ErrorKind::InvalidData, _) => refused(format!("the copy of {} does not run", from.display()), ""),

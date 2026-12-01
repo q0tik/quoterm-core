@@ -33,10 +33,10 @@ Do not expose the socket or forward the raw API to people you would not trust wi
 ## Sessions
 
 The default session is named default.
-Setting `HC_SESSION` selects a separate core, terminals, and state directory:
+Setting `QC_SESSION` selects a separate core, terminals, and state directory:
 
 ```sh
-HC_SESSION=scratch hc ls
+QC_SESSION=scratch qc ls
 ```
 
 Sessions are useful for tests and separate sets of work.
@@ -50,7 +50,7 @@ SSH handles login, host keys, and encryption. Core carries its protocol through 
 A custom connection command must provide its own trust and transport guarantees.
 Core does not add another encryption layer or authenticate a remote user itself.
 
-Adding a machine gives local clients access to its hc account's commands, files, and terminals.
+Adding a machine gives local clients access to its qc account's commands, files, and terminals.
 Trust the destination, the SSH target, and any custom connection command.
 Machine installation or update copies executable code there and restarts that session's core.
 Forgetting a machine removes the connection here, not its remote programs or state.
@@ -60,19 +60,19 @@ See [machines](machines.md).
 
 | Item | Default |
 | --- | --- |
-| Unix state | `~/.local/state/herdr-core/<session>/` |
-| Unix config | `~/.config/herdr-core/config.toml` |
-| Windows state | `%LOCALAPPDATA%\herdr-core\<session>\` |
-| Windows config | `%APPDATA%\herdr-core\config.toml` |
+| Unix state | `~/.local/state/quoterm-core/<session>/` |
+| Unix config | `~/.config/quoterm-core/config.toml` |
+| Windows state | `%LOCALAPPDATA%\quoterm-core\<session>\` |
+| Windows config | `%APPDATA%\quoterm-core\config.toml` |
 | Templates | A templates directory beside the config file |
 
 `XDG_STATE_HOME` and `XDG_CONFIG_HOME` override the state and config homes on both platforms.
 On Unix, sockets live under `$XDG_RUNTIME_DIR/herdr-core/` when set.
-Otherwise core uses `/run/user/<uid>/herdr-core/` if that runtime directory exists, then falls back to the session's state directory.
+Otherwise core uses `/run/user/<uid>/quoterm-core/` if that runtime directory exists, then falls back to the session's state directory.
 The client socket is named `<session>.sock`; holder sockets sit beside it.
 On Windows, pipe names include the account name and session.
 
-`HC_SOCKET` overrides the client endpoint. Otherwise the socket setting in config can override it.
+`QC_SOCKET` overrides the client endpoint. Otherwise the socket setting in config can override it.
 A custom endpoint does not move the state directory.
 Keep Unix socket paths short; the OS limits their length.
 
@@ -83,8 +83,8 @@ State is not encrypted by core. Removing state is destructive, not a way to stop
 ## Updates and signing
 
 ```sh
-hc update
-hc update --version 0.1.5
+qc update
+qc update --version 0.1.5
 ```
 
 The version form means at least that version, not an exact downgrade.
@@ -101,12 +101,12 @@ When the signing profile is configured, the workflow signs and verifies the exec
 If the profile is unset, it publishes unsigned builds. Windows may block those builds.
 Do not assume every downloaded build is signed.
 
-`hc update --from /path/to/herdr-core` installs a local build instead of downloading one.
+`qc update --from /path/to/herdr-core` installs a local build instead of downloading one.
 Only use a build you trust. The updater's compatibility checks are not a review of its code.
 
-On macOS, a release that ships `Herdr Core.app` installs as that bundle when hc is installed under your home folder and not as root.
-With Herdr's release service (`HERDR_RELEASES_URL=https://releases.herdr.dev`), the installer and `hc update` refuse the bundle unless `codesign` finds it signed by Herdr's Apple team (`2W9652Q7QR`) with identifier `dev.herdr.core`.
-Once hc runs from the bundle, an update will not replace it with a bare executable.
+On macOS, a release that ships `Quoterm Core.app` installs as that bundle when qc is installed under your home folder and not as root.
+With Herdr's release service (`QC_RELEASES_URL=https://releases.herdr.dev`), the installer and `qc update` refuse the bundle unless `codesign` finds it signed by Herdr's Apple team (`2W9652Q7QR`) with identifier `dev.herdr.core`.
+Once qc runs from the bundle, an update will not replace it with a bare executable.
 As root or outside your home folder, they install the plain `herdr-core` executable, checked only by its SHA-256.
-From Quoterm's default list, another `HERDR_RELEASES_URL`, or `hc update --from` a bundle, an ad-hoc or any Developer ID signature with that identifier is enough, so that service or file is trusted as it is.
+From Quoterm's default list, another `QC_RELEASES_URL`, or `qc update --from` a bundle, an ad-hoc or any Developer ID signature with that identifier is enough, so that service or file is trusted as it is.
 Quoterm's releases are signed with Quoterm's own self-signed certificate, pinned by its SHA-1 in the core; another self-signed certificate is not accepted as it.

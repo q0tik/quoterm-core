@@ -12,8 +12,8 @@ const AGENT: &str =
 
 fn session() -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     s
 }
 
@@ -23,10 +23,10 @@ fn agent(s: &Session, extra: &[&str]) -> String {
     t
 }
 
-/// `hc --json <args>` as the program in terminal `t` would call it.
+/// `qc --json <args>` as the program in terminal `t` would call it.
 fn as_(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
@@ -71,7 +71,7 @@ fn pause() {
 }
 
 fn journal(s: &Session) -> String {
-    std::fs::read_to_string(s.root.join("state/herdr-core/test/items.jsonl")).unwrap()
+    std::fs::read_to_string(s.root.join("state/quoterm-core/test/items.jsonl")).unwrap()
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn e1_asked_answered_typed_once_acked_and_done() {
         (q["id"].as_str(), q["options"][1]["detail"].as_str(), q["recommended"].as_u64()),
         (Some("q1"), Some("shorter"), Some(2))
     );
-    // The owner: no HC_TERMINAL_ID.
+    // The owner: no QC_TERMINAL_ID.
     let r = s.json(&["item", "answer", &id, "--question", "q1", "--pick", "2"]);
     assert_eq!((r["duplicate"].as_bool(), r["item"]["status"].as_str()), (Some(false), Some("in-progress")));
     let write = r["events"][0]["id"].as_str().unwrap().to_string();
@@ -93,7 +93,7 @@ fn e1_asked_answered_typed_once_acked_and_done() {
     let shown = text(&s, &t);
     assert!(
         shown.contains(&format!(
-            "got:<hc mail=\"{m}\" from=\"owner\" thread=\"th1\" item=\"{id}\" show=\"hc item show {id}\" ack=\"hc mail ack {m}\">{id} \"Pick a name\": the owner answered."
+            "got:<qc mail=\"{m}\" from=\"owner\" thread=\"th1\" item=\"{id}\" show=\"qc item show {id}\" ack=\"qc mail ack {m}\">{id} \"Pick a name\": the owner answered."
         )),
         "{shown}"
     );
@@ -165,7 +165,7 @@ fn e2_two_of_three_answered_in_one_mail_a_repeat_is_a_duplicate_and_a_mix_is_ref
         (r["events"][0]["id"].as_str().unwrap().to_string(), r["mail"]["id"].as_str().unwrap().to_string());
     wait_mail(&s, &id, &write, "delivered");
     let shown = text(&s, &t);
-    for line in ["got:q1 Merge now? → 1. Yes", "got:q2 Tag? → 2. 1.4.0 — \"for npm\"", "Still open: q3.</hc>"] {
+    for line in ["got:q1 Merge now? → 1. Yes", "got:q2 Tag? → 2. 1.4.0 — \"for npm\"", "Still open: q3.</qc>"] {
         assert!(shown.contains(line), "{line}: {shown}");
     }
     assert_eq!(envelopes(&s, &t, &id), 1, "one mail for both");
@@ -186,7 +186,7 @@ fn e2_two_of_three_answered_in_one_mail_a_repeat_is_a_duplicate_and_a_mix_is_ref
 fn e3_a_restarted_agent_gets_the_answer_once_more_until_it_acks() {
     let s = session();
     let program = executable(&s, &format!("#!/bin/sh\n{}", script(&s, AGENT)));
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, format!("shell = [{program:?}]")).unwrap();
     let t = agent(&s, &["--keep"]);
@@ -223,7 +223,7 @@ fn e3_a_restarted_agent_gets_the_answer_once_more_until_it_acks() {
 fn e4_a_crash_between_the_write_and_its_mail_sends_it_once_as_written() {
     let mut s = session();
     let trigger = s.root.join("crash");
-    s.env.push(("HC_ITEMS_CRASH_AFTER_WRITE".into(), trigger.display().to_string()));
+    s.env.push(("QC_ITEMS_CRASH_AFTER_WRITE".into(), trigger.display().to_string()));
     let t = agent(&s, &[]);
     let id = asked(&s, &t, &["--ask", "Go?", "--option", "Yes", "--option", "No"]);
     let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();
@@ -255,7 +255,7 @@ fn e4_a_crash_between_the_write_and_its_mail_sends_it_once_as_written() {
 fn e4_a_crash_after_the_mail_before_its_sent_line_keeps_one_mail() {
     let mut s = session();
     let trigger = s.root.join("crash");
-    s.env.push(("HC_ITEMS_CRASH_AFTER_WRITE".into(), trigger.display().to_string()));
+    s.env.push(("QC_ITEMS_CRASH_AFTER_WRITE".into(), trigger.display().to_string()));
     let t = agent(&s, &[]);
     let id = asked(&s, &t, &["--ask", "Go?", "--option", "Yes", "--option", "No"]);
     let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();
@@ -335,12 +335,12 @@ fn item_help_says_how_to_ask_and_where_the_answer_comes() {
     let s = Session::new();
     let help = String::from_utf8(s.hc(&["item", "--help"]).stdout).unwrap();
     for rule in [
-        "Ask the owner with `hc item ask`, never as text on your screen",
+        "Ask the owner with `qc item ask`, never as text on your screen",
         "comes back to you as mail, in this terminal",
         "then run the `ack` command: only that marks",
     ] {
         assert!(help.contains(rule), "{rule}: {help}");
     }
     let skill = String::from_utf8(s.hc(&["--skill"]).stdout).unwrap();
-    assert!(skill.contains("`hc item --help` has the rest"), "the manual points to it");
+    assert!(skill.contains("`qc item --help` has the rest"), "the manual points to it");
 }

@@ -1,9 +1,9 @@
-//! `hc routines …`: bots' routines (bots.md §6), and starting the core at login for them.
+//! `qc routines …`: bots' routines (bots.md §6), and starting the core at login for them.
 
 use super::*;
 use crate::routines::*;
 
-/// What `hc routines --help` says after the options: the file and where runs go.
+/// What `qc routines --help` says after the options: the file and where runs go.
 pub(super) const AFTER_HELP: &str = "\
 A routine is bots/<bot>/routines/<name>.md beside bot.md, read fresh each minute:
   ---
@@ -19,16 +19,16 @@ A routine is bots/<bot>/routines/<name>.md beside bot.md, read fresh each minute
   The message each run sends.
 
 Each run is mail from the owner into the routine's own conversation (kind routine),
-never direct; the bot answers it with hc mail reply <id>. That conversation is its
-history: runs with their answers, skips as notices (hc mail ls --conversation bot:<bot>#<thread>).
-In hc routines --json, last.skipped says why a run was skipped (missed, check, paused)
+never direct; the bot answers it with qc mail reply <id>. That conversation is its
+history: runs with their answers, skips as notices (qc mail ls --conversation bot:<bot>#<thread>).
+In qc routines --json, last.skipped says why a run was skipped (missed, check, paused)
 and last.failed why it could not start (its notice stays unread for the owner).
 login on|off|status (macOS): a LaunchAgent starts the core at login, so routines
 run with the app closed (--dry-run shows it, changing nothing).";
 
 #[derive(Subcommand)]
 pub(super) enum RoutinesCmd {
-    /// Run a routine now, whatever its schedule: hc routines run cto/weekly-audit.
+    /// Run a routine now, whatever its schedule: qc routines run cto/weekly-audit.
     Run(RoutineRunParams),
     /// Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status.
     Login {

@@ -11,8 +11,8 @@ const AGENT: &str =
 
 fn session() -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     s
 }
 
@@ -22,29 +22,29 @@ fn agent(s: &Session, extra: &[&str]) -> String {
     t
 }
 
-/// `hc --json <args>` as the program in terminal `t` would call it.
+/// `qc --json <args>` as the program in terminal `t` would call it.
 fn as_(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
 fn as_err(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(!out.status.success(), "{t}: hc {args:?} unexpectedly succeeded");
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(!out.status.success(), "{t}: qc {args:?} unexpectedly succeeded");
     serde_json::from_slice(&out.stderr).unwrap()
 }
 
-/// `hc --json <args>` in terminal `t`, with `input` piped in.
+/// `qc --json <args>` in terminal `t`, with `input` piped in.
 fn as_piped(s: &Session, t: &str, args: &[&str], input: &str) -> Value {
     use std::io::Write;
     let mut cmd = s.cmd();
-    cmd.env("HC_TERMINAL_ID", t).args([&["--json"], args].concat());
+    cmd.env("QC_TERMINAL_ID", t).args([&["--json"], args].concat());
     cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     let mut child = cmd.spawn().unwrap();
     child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
     let out = child.wait_with_output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
@@ -62,7 +62,7 @@ fn wait_state(s: &Session, id: &str, want: &str) {
 
 /// How many times message `id` was typed into what `t` shows now.
 fn typed(s: &Session, t: &str, id: &str) -> usize {
-    text(s, t).matches(&format!("got:<hc mail=\"{id}\"")).count()
+    text(s, t).matches(&format!("got:<qc mail=\"{id}\"")).count()
 }
 
 fn pause() {
@@ -93,7 +93,7 @@ fn a_message_is_queued_delivered_read_and_answered() {
     wait_state(&s, "m1", "delivered");
     let shown = text(&s, &t);
     assert!(
-        shown.contains("got:<hc mail=\"m1\" from=\"owner\" thread=\"th1\" reply=\"hc mail reply m1\" forward=\"hc mail send AGENT TEXT --in m1\">hello there</hc>"),
+        shown.contains("got:<qc mail=\"m1\" from=\"owner\" thread=\"th1\" reply=\"qc mail reply m1\" forward=\"qc mail send AGENT TEXT --in m1\">hello there</qc>"),
         "{shown}"
     );
     assert_eq!(message(&s, "m1")["attempts"], 1);
@@ -122,7 +122,7 @@ fn a_message_is_queued_delivered_read_and_answered() {
 fn an_agent_restarted_before_its_ack_gets_the_message_once_more_and_never_after() {
     let s = session();
     let program = executable(&s, &format!("#!/bin/sh\n{}", script(&s, AGENT)));
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, format!("shell = [{program:?}]")).unwrap();
     let t = agent(&s, &["--keep"]);
@@ -170,7 +170,7 @@ fn a_core_killed_before_delivery_delivers_after_it_starts() {
 fn a_crash_between_typing_and_recording_types_it_once_again() {
     let mut s = session();
     let trigger = s.root.join("crash");
-    s.env.push(("HC_MAIL_CRASH_AFTER_TYPING".into(), trigger.display().to_string()));
+    s.env.push(("QC_MAIL_CRASH_AFTER_TYPING".into(), trigger.display().to_string()));
     let t = agent(&s, &[]);
     let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();
     std::fs::write(&trigger, "").unwrap();
@@ -215,7 +215,7 @@ fn mail_for_a_removed_terminal_bounces_and_goes_nowhere_else() {
     wait_state(&s, "m2", "delivered");
     let notice = message(&s, "m2");
     assert_eq!((notice["from"].as_str(), notice["to"].as_str()), (Some("mail"), Some(sender.as_str())));
-    assert!(text(&s, &sender).contains("got:<hc mail=\"m2\" from=\"mail\""));
+    assert!(text(&s, &sender).contains("got:<qc mail=\"m2\" from=\"mail\""));
     let all = s.json(&["mail", "ls", "--all"])["messages"].as_array().unwrap().len();
     assert_eq!(all, 2, "nothing else was sent anywhere");
     assert_eq!(s.err(&["mail", "send", &gone, "again"]).1["error"]["kind"], "not_found");
@@ -236,7 +236,7 @@ fn answers_come_back_to_their_own_thread_among_parallel_ones() {
     // Owing the owner answers, a new conversation needs --new.
     let refused = as_err(&s, &lead, &["mail", "send", "owner", "unrelated"]);
     assert_eq!(refused["error"]["kind"], "unanswered");
-    assert!(refused["error"]["hint"].as_str().unwrap().contains("hc mail reply m1"));
+    assert!(refused["error"]["hint"].as_str().unwrap().contains("qc mail reply m1"));
     as_(&s, &lead, &["mail", "send", "owner", "unrelated", "--new"]);
     // The second question goes to a worker inside its conversation.
     let help = as_(&s, &lead, &["mail", "send", "worker", "help with the second", "--in", "m2"]);
@@ -271,7 +271,7 @@ fn answers_come_back_to_their_own_thread_among_parallel_ones() {
 #[test]
 fn an_agent_under_a_shell_restarted_before_its_ack_gets_it_once_more() {
     let mut s = session();
-    s.env.push(("HC_FOREGROUND_MS".into(), "50".into()));
+    s.env.push(("QC_FOREGROUND_MS".into(), "50".into()));
     let program = executable(&s, &format!("#!/bin/sh\n{}", script(&s, AGENT)));
     // An interactive shell is the terminal's program; the agent is its child.
     let t = run(&s, &["sh"]);
@@ -364,7 +364,7 @@ fn front(s: &Session, t: &str) -> (i64, String) {
 }
 
 /// A person at `t`'s keyboard: typing then erasing a space leaves no draft but
-/// holds any delivery for `HC_QUIET_MS` after it.
+/// holds any delivery for `QC_QUIET_MS` after it.
 fn hold(person: &mut common::framed::Viewer) {
     person.typed(b" \x7f");
     std::thread::sleep(std::time::Duration::from_millis(150));
@@ -375,8 +375,8 @@ fn an_agent_restarted_by_a_loop_in_its_shell_gets_it_once_more_and_nothing_goes_
     let mut s = session();
     // Rare enough looks that the shell, in front for an instant between two
     // commands, is seldom caught: the status stays a stale idle, as in real use.
-    s.env.push(("HC_FOREGROUND_MS".into(), "300".into()));
-    s.env.push(("HC_QUIET_MS".into(), "1500".into()));
+    s.env.push(("QC_FOREGROUND_MS".into(), "300".into()));
+    s.env.push(("QC_QUIET_MS".into(), "1500".into()));
     let t = looped(&s, "2");
     let first = front(&s, &t).0;
     s.json(&["mail", "send", &t, "loop mail"]);
@@ -417,8 +417,8 @@ fn an_agent_restarted_by_a_loop_in_its_shell_gets_it_once_more_and_nothing_goes_
 #[test]
 fn mail_planned_for_an_agent_that_ends_before_typing_waits_for_the_next() {
     let mut s = session();
-    s.env.push(("HC_FOREGROUND_MS".into(), "50".into()));
-    s.env.push(("HC_QUIET_MS".into(), "1500".into()));
+    s.env.push(("QC_FOREGROUND_MS".into(), "50".into()));
+    s.env.push(("QC_QUIET_MS".into(), "1500".into()));
     let t = looped(&s, "3");
     let first = front(&s, &t).0;
     let mut person = common::framed::Viewer::attach(&s, &t, 200, 50, serde_json::json!({}));
@@ -453,7 +453,7 @@ fn mail_planned_for_an_agent_that_ends_before_typing_waits_for_the_next() {
 fn typing_asks_the_terminal_who_is_in_front_not_the_last_look() {
     let mut s = session();
     // The core looks at the foreground rarely here: right after a death it still has the agent.
-    s.env.push(("HC_FOREGROUND_MS".into(), "4000".into()));
+    s.env.push(("QC_FOREGROUND_MS".into(), "4000".into()));
     let t = looped(&s, "3");
     let first = front(&s, &t).0;
     unsafe { libc::kill(first as i32, libc::SIGKILL) };
@@ -473,13 +473,13 @@ fn a_planned_restart_while_mail_is_typed_finishes_it_and_never_types_it_again() 
     let s = session();
     // An agent that echoes what is typed, with a long pause between the paste and its Enter.
     let program = executable(&s, &format!("#!/bin/sh\n{}", script(&s, &AGENT.replace("stty -echo; ", ""))));
-    let templates = s.root.join("config/herdr-core/templates");
+    let templates = s.root.join("config/quoterm-core/templates");
     std::fs::create_dir_all(&templates).unwrap();
     std::fs::write(templates.join("slow.md"), format!("---\npaste_gap_ms: 2000\ncommand: {program}\n---\n")).unwrap();
     let t = run(&s, &["slow"]);
     wait_until("agent reports", || get(&s, &t)["status"]["state"] == "idle");
     s.json(&["mail", "send", &t, "typed across a restart"]);
-    wait_until("pasted, its Enter not yet", || text(&s, &t).contains("<hc mail=\"m1\""));
+    wait_until("pasted, its Enter not yet", || text(&s, &t).contains("<qc mail=\"m1\""));
     assert_eq!(state(&s, "m1"), "delivering");
     let core = s.json(&["server", "status"])["pid"].clone();
     assert_ne!(s.json(&["server", "restart"])["pid"], core);
@@ -496,7 +496,7 @@ fn a_planned_restart_while_mail_is_typed_finishes_it_and_never_types_it_again() 
 /// so each agent runs in the loop's own process group. Returns the terminal
 /// and the agents' pids so far, oldest first.
 fn unjobbed(s: &mut Session) -> (String, impl Fn() -> Vec<i32> + use<>) {
-    s.env.push(("HC_FOREGROUND_MS".into(), "50".into()));
+    s.env.push(("QC_FOREGROUND_MS".into(), "50".into()));
     let pids = s.root.join("pids");
     let program = executable(s, &format!("#!/bin/sh\necho $$ >> {}\n{}", pids.display(), script(s, AGENT)));
     let looped = executable(s, &format!("while :; do {program}; sleep 3; done\n"));
@@ -579,7 +579,7 @@ fn after_a_core_restart_nothing_goes_to_the_pause_of_a_loop_without_job_control(
 fn a_planned_restart_puts_back_mail_waiting_behind_another_send_without_waiting_for_it() {
     let s = session();
     let t = agent(&s, &[]);
-    // A person's unsent draft holds an `hc send` (up to the 60 s draft wait), and the mail behind it.
+    // A person's unsent draft holds an `qc send` (up to the 60 s draft wait), and the mail behind it.
     let mut person = common::framed::Viewer::attach(&s, &t, 200, 50, serde_json::json!({}));
     person.typed(b"x");
     let mut held = s.cmd();
@@ -603,7 +603,7 @@ fn a_planned_restart_puts_back_mail_waiting_behind_another_send_without_waiting_
     assert!(!text(&s, &t).contains("again="));
 }
 
-/// Kills the core outright, as a crash would; the next `hc` starts another.
+/// Kills the core outright, as a crash would; the next `qc` starts another.
 fn crash(s: &Session) {
     let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();
     unsafe { libc::kill(core as i32, libc::SIGKILL) };
@@ -629,7 +629,7 @@ fn after_a_core_crash_right_after_another_agent_reported_its_mail_goes_to_that_a
 #[test]
 fn after_a_core_crash_right_after_another_agent_reported_under_a_shell_its_mail_goes_to_that_agent() {
     let mut s = session();
-    s.env.push(("HC_FOREGROUND_MS".into(), "50".into()));
+    s.env.push(("QC_FOREGROUND_MS".into(), "50".into()));
     let t = looped(&s, "2");
     let first = front(&s, &t).0;
     unsafe { libc::kill(first as i32, libc::SIGKILL) };

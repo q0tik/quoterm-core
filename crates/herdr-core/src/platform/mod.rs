@@ -69,40 +69,40 @@ const SESSION_PATHS: &[&str] = &[
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_RUNTIME_DIR",
-    "HC_SESSION",
-    "HC_SOCKET",
+    "QC_SESSION",
+    "QC_SOCKET",
 ];
 
-pub(crate) const LOGIN_CAPTURE: &str = "HC_LOGIN_CAPTURE";
+pub(crate) const LOGIN_CAPTURE: &str = "QC_LOGIN_CAPTURE";
 
 const CORE_INPUTS: &[&str] = &[
-    "HC_SESSION",
-    "HC_SOCKET",
-    "HC_INSTALL_DIR",
-    "HERDR_RELEASES_URL",
+    "QC_SESSION",
+    "QC_SOCKET",
+    "QC_INSTALL_DIR",
+    "QC_RELEASES_URL",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_STATE_HOME",
     "XDG_RUNTIME_DIR",
-    "HC_BOT_EVICT_MS",
-    "HC_BOT_SLEEP_MS",
-    "HC_DRAFT_MS",
-    "HC_FOREGROUND_MS",
-    "HC_HEARTBEAT_MS",
-    "HC_HOLDER_GRACE_MS",
-    "HC_IMAGE_ANSWER_MS",
-    "HC_ITEMS_CRASH_AFTER_WRITE",
-    "HC_MAIL_CRASH_AFTER_TYPING",
-    "HC_OWED_FORGET_MS",
-    "HC_QUIET_MS",
-    "HC_READY_MS",
-    "HC_RECONNECT_MS",
-    "HC_RETAIN_MS",
-    "HC_SETTLE_MS",
-    "HC_SPAWN_MS",
-    "HC_SSH",
-    "HC_STARTED_MS",
-    "HC_STITCH_MS",
+    "QC_BOT_EVICT_MS",
+    "QC_BOT_SLEEP_MS",
+    "QC_DRAFT_MS",
+    "QC_FOREGROUND_MS",
+    "QC_HEARTBEAT_MS",
+    "QC_HOLDER_GRACE_MS",
+    "QC_IMAGE_ANSWER_MS",
+    "QC_ITEMS_CRASH_AFTER_WRITE",
+    "QC_MAIL_CRASH_AFTER_TYPING",
+    "QC_OWED_FORGET_MS",
+    "QC_QUIET_MS",
+    "QC_READY_MS",
+    "QC_RECONNECT_MS",
+    "QC_RETAIN_MS",
+    "QC_SETTLE_MS",
+    "QC_SPAWN_MS",
+    "QC_SSH",
+    "QC_STARTED_MS",
+    "QC_STITCH_MS",
 ];
 
 pub(crate) fn capturing_login() -> bool {
@@ -228,7 +228,7 @@ pub fn login_agent(
     Err(crate::rpc::RpcError::new(
         "unsupported",
         "starting the core at login is macOS-only for now",
-        "start it from your login instead (hc server start)",
+        "start it from your login instead (qc server start)",
     ))
 }
 
@@ -367,14 +367,14 @@ pub fn update_source(path: &std::path::Path) -> std::path::PathBuf {
 
 pub fn bundle_update_hint() -> Option<&'static str> {
     cfg!(target_os = "macos")
-        .then_some("use hc update, or --from 'Herdr Core.app' (its Contents/MacOS/herdr-core also works)")
+        .then_some("use qc update, or --from 'Quoterm Core.app' (its Contents/MacOS/qc also works)")
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 pub fn privacy_upgrade_notice(previous_exe: &std::path::Path) -> &'static str {
     #[cfg(target_os = "macos")]
     if !macos_bundle::source_is_bundle(previous_exe) {
-        return "; recreate terminals started before the Herdr Core.app upgrade if macOS privacy access is broken (they were not stopped)";
+        return "; recreate terminals started before the Quoterm Core.app upgrade if macOS privacy access is broken (they were not stopped)";
     }
     ""
 }
@@ -488,9 +488,9 @@ pub(crate) fn restored_environment(
         [
             crate::sweep::VAR,
             crate::sweep::RUNTIME,
-            "HC_LAUNCHD_DIRECT",
-            "HC_LAUNCHD_DETACH",
-            "_HC_RESPONSIBLE_PID",
+            "QC_LAUNCHD_DIRECT",
+            "QC_LAUNCHD_DETACH",
+            "_QC_RESPONSIBLE_PID",
             LOGIN_CAPTURE,
             crate::resume::TOKEN,
         ]

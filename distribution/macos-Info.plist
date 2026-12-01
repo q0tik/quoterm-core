@@ -4,7 +4,7 @@
     <key>CFBundleIdentifier</key><string>dev.herdr.core</string>
     <key>CFBundleName</key><string>Quoterm Core</string>
     <key>CFBundleDisplayName</key><string>Quoterm Core</string>
-    <key>CFBundleExecutable</key><string>herdr-core</string>
+    <key>CFBundleExecutable</key><string>qc</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSUIElement</key><true/>
     <key>CFBundleVersion</key><string>@VERSION@</string>

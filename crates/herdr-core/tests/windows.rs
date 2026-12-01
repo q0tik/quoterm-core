@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_herdr-core");
+const BIN: &str = env!("CARGO_BIN_EXE_qc");
 
 #[test]
 fn resume_helper_checks_the_account_profile_and_keeps_the_pane_environment() {
@@ -68,7 +68,7 @@ impl Session {
         // Abort a hung test binary after the watchdog deadline.
         WATCHDOG.call_once(|| {
             std::thread::spawn(|| {
-                let limit = std::env::var("HC_TEST_WATCHDOG_S").ok().and_then(|s| s.parse().ok()).unwrap_or(90);
+                let limit = std::env::var("QC_TEST_WATCHDOG_S").ok().and_then(|s| s.parse().ok()).unwrap_or(90);
                 std::thread::sleep(Duration::from_secs(limit));
                 eprintln!("test binary still running after {limit} s: stopping its cores and aborting");
                 // Each stop gets 10 s: the hang may be in stop itself.
@@ -152,12 +152,12 @@ fn cmd(session: &str, root: &Path) -> Command {
 fn cmd_at(exe: &Path, session: &str, root: &Path) -> Command {
     let mut cmd = Command::new(exe);
     cmd.current_dir(root)
-        .env("HC_SESSION", session)
+        .env("QC_SESSION", session)
         .env("XDG_STATE_HOME", root.join("state"))
         .env("XDG_CONFIG_HOME", root.join("config"))
-        .env("HC_SETTLE_MS", "0")
-        .env_remove("HC_TERMINAL_ID")
-        .env_remove("HC_SOCKET")
+        .env("QC_SETTLE_MS", "0")
+        .env_remove("QC_TERMINAL_ID")
+        .env_remove("QC_SOCKET")
         .env_remove("SSH_CONNECTION")
         .env_remove("SSH_CLIENT")
         .env_remove("SSH_TTY");
@@ -188,7 +188,7 @@ fn sessions_select_distinct_pipes_even_with_the_same_state_home() {
     };
     let first = status(&a.name);
     let second = status(&b.name);
-    assert_ne!(first["pid"], second["pid"], "HC_SESSION must select the pipe, not just state");
+    assert_ne!(first["pid"], second["pid"], "QC_SESSION must select the pipe, not just state");
     assert_eq!(status(&a.name)["pid"], first["pid"]);
 }
 
@@ -215,7 +215,7 @@ fn ssh_reaches_the_host_without_a_control_socket() {
         }
         false
     });
-    let output = cmd(&s.name, &s.root).env_remove("HC_SSH").args(["machine", "add", &target]).output().unwrap();
+    let output = cmd(&s.name, &s.root).env_remove("QC_SSH").args(["machine", "add", &target]).output().unwrap();
     finished.store(true, Ordering::Relaxed);
     assert!(server.join().unwrap(), "{}", String::from_utf8_lossy(&output.stderr));
 }
@@ -225,12 +225,12 @@ fn ssh_auth_failure_points_to_keys_instead_of_repeating_login() {
     let s = Session::new();
     let ssh =
         s.file("ssh-denied.cmd", "@echo off\r\necho Permission denied (publickey,password). 1>&2\r\nexit /b 255\r\n");
-    let output = cmd(&s.name, &s.root).env("HC_SSH", &ssh).args(["machine", "add", "example"]).output().unwrap();
+    let output = cmd(&s.name, &s.root).env("QC_SSH", &ssh).args(["machine", "add", "example"]).output().unwrap();
     let error: Value = serde_json::from_slice(&output.stderr)
         .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&output.stderr)));
     assert_eq!(error["error"]["kind"], "needs_login", "{error}");
     let hint = error["error"]["hint"].as_str().unwrap();
-    assert!(hint.contains("keys or an agent") && !hint.contains("hc machine add"), "{hint}");
+    assert!(hint.contains("keys or an agent") && !hint.contains("qc machine add"), "{hint}");
 }
 
 #[test]
@@ -250,14 +250,14 @@ if ($request.method -ne 'hello') { exit 2 }
         "ssh-console.cmd",
         &format!("@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File \"{probe}\"\r\n"),
     );
-    let output = cmd(&s.name, &s.root).env("HC_SSH", &ssh).args(["machine", "add", "example"]).output().unwrap();
+    let output = cmd(&s.name, &s.root).env("QC_SSH", &ssh).args(["machine", "add", "example"]).output().unwrap();
     let error: Value = serde_json::from_slice(&output.stderr)
         .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(&output.stderr)));
     assert_eq!(error["error"]["kind"], "probe", "{error}");
     assert_eq!(std::fs::read_to_string(s.root.join("console-window.txt")).unwrap(), "0");
 }
 
-/// A release folder like the zip: herdr-core.exe + conpty, the exe marked
+/// A release folder like the zip: qc.exe + conpty, the exe marked
 /// with `mark` at its end (a PE runs with bytes appended).
 fn release(dir: &Path, mark: &str) -> PathBuf {
     let built = Path::new(BIN).parent().unwrap();
@@ -267,15 +267,15 @@ fn release(dir: &Path, mark: &str) -> PathBuf {
     }
     let mut exe = std::fs::read(BIN).unwrap();
     exe.extend_from_slice(mark.as_bytes());
-    std::fs::write(dir.join("herdr-core.exe"), exe).unwrap();
-    dir.join("herdr-core.exe")
+    std::fs::write(dir.join("qc.exe"), exe).unwrap();
+    dir.join("qc.exe")
 }
 
 fn marked(file: &Path, mark: &str) -> bool {
     std::fs::read(file).unwrap().ends_with(mark.as_bytes())
 }
 
-/// An installed hc, with `hc.exe` linked to it.
+/// An installed qc, with `hc.exe` linked to it.
 fn installed(s: &Session) -> PathBuf {
     let exe = release(&s.root.join("inst"), "old-build");
     std::fs::hard_link(&exe, s.root.join(r"inst\hc.exe")).unwrap();
@@ -292,20 +292,20 @@ fn update_swaps_the_whole_release_while_its_terminals_run() {
     let exe = installed(&s);
     let run = hc_at(&s, &exe, &["run", "--bg", "ping", "-n", "120", "127.0.0.1"]);
     let t = serde_json::from_slice::<Value>(&run.stdout).unwrap()["address"].as_str().unwrap().to_string();
-    // Not hc's, even when named like hc's files: never cleaned up. An old
+    // Not qc's, even when named like qc's files: never cleaned up. An old
     // update's own leftover is.
     let theirs = [s.root.join(r"inst\settings.old-backup"), s.root.join(r"inst\hc.exe.old-backup")];
     for f in &theirs {
         std::fs::write(f, "keep").unwrap();
     }
-    let leftover = s.root.join(r"inst\herdr-core.exe.old-123-0123456789abcdef0123456789abcdef");
+    let leftover = s.root.join(r"inst\qc.exe.old-123-0123456789abcdef0123456789abcdef");
     std::fs::write(&leftover, "old").unwrap();
     let new = release(&s.root.join("new"), "new-build");
     let out = hc_at(&s, &exe, &["update", "--from", new.to_str().unwrap()]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(theirs.iter().all(|f| f.is_file()), "update deleted a file that isn't hc's");
+    assert!(theirs.iter().all(|f| f.is_file()), "update deleted a file that isn't qc's");
     assert!(!leftover.exists(), "an old update's leftover stays");
-    assert!(marked(&exe, "new-build"), "herdr-core.exe swapped");
+    assert!(marked(&exe, "new-build"), "qc.exe swapped");
     assert!(marked(&s.root.join(r"inst\hc.exe"), "new-build"), "hc.exe follows it");
     assert_eq!(s.json(&["get", &t])["state"], "live", "its terminal kept running");
 }
@@ -322,10 +322,10 @@ fn an_update_that_cannot_finish_puts_everything_back() {
     let out = hc_at(&s, &exe, &["update", "--from", new.to_str().unwrap()]);
     drop(held);
     assert!(!out.status.success(), "the update should have failed");
-    assert!(marked(&exe, "old-build"), "herdr-core.exe back");
+    assert!(marked(&exe, "old-build"), "qc.exe back");
     assert!(marked(&s.root.join(r"inst\hc.exe"), "old-build"), "hc.exe back");
     assert!(s.root.join(r"inst\conpty\conpty.dll").is_file());
-    assert!(hc_at(&s, &exe, &["--version"]).status.success(), "hc still runs");
+    assert!(hc_at(&s, &exe, &["--version"]).status.success(), "qc still runs");
 }
 
 #[test]
@@ -361,7 +361,7 @@ fn the_exe_needs_no_visual_cpp_runtime_installed() {
     // Imported DLL names sit in the exe as plain text.
     let exe = String::from_utf8_lossy(&std::fs::read(BIN).unwrap()).to_ascii_lowercase();
     for dll in ["vcruntime140", "msvcp140", "api-ms-win-crt-"] {
-        assert!(!exe.contains(dll), "herdr-core.exe imports {dll}: a clean Windows can't run it");
+        assert!(!exe.contains(dll), "qc.exe imports {dll}: a clean Windows can't run it");
     }
 }
 
@@ -370,7 +370,7 @@ fn only_this_account_may_open_the_cores_pipe() {
     let s = Session::new();
     s.out(&["server", "start"]);
     let user: String = std::env::var("USERNAME").unwrap().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    let pipe = format!(r"\\.\pipe\herdr-core-{user}-{}.sock", s.name);
+    let pipe = format!(r"\\.\pipe\quoterm-core-{user}-{}.sock", s.name);
     // From Windows itself: Get-Acl sometimes answers for the pipe root instead.
     let sddl = unsafe {
         use windows_sys::Win32::Security::Authorization::*;
@@ -437,12 +437,12 @@ fn pipe_shutdown_wakes_reads_even_when_none_was_pending() {
     }
 }
 
-/// `hc connect` fed by `stdin`, its output once it exits (or a failure after 20 s).
+/// `qc connect` fed by `stdin`, its output once it exits (or a failure after 20 s).
 fn connect_once(s: &Session, stdin: std::process::Stdio, input: Option<&str>) -> String {
     let mut child =
         cmd(&s.name, &s.root).arg("connect").stdin(stdin).stdout(std::process::Stdio::piped()).spawn().unwrap();
     if let Some(input) = input {
-        // Closed right after: `printf '%s\n' "$REQ" | hc connect`.
+        // Closed right after: `printf '%s\n' "$REQ" | qc connect`.
         std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
     }
     let pid = child.id();
@@ -450,7 +450,7 @@ fn connect_once(s: &Session, stdin: std::process::Stdio, input: Option<&str>) ->
     std::thread::spawn(move || tx.send(child.wait_with_output()));
     let Ok(out) = rx.recv_timeout(Duration::from_secs(20)) else {
         let _ = Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output();
-        panic!("hc connect did not exit after its input ended");
+        panic!("qc connect did not exit after its input ended");
     };
     let out = out.unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -499,7 +499,7 @@ fn status_does_not_start_a_core() {
     let s = Session::new();
     let out = cmd(&s.name, &s.root).args(["server", "status"]).output().unwrap();
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("hc server start"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("qc server start"));
     assert!(!s.root.join("state").exists(), "status created runtime state");
 }
 
@@ -507,16 +507,16 @@ fn status_does_not_start_a_core() {
 fn new_terminals_refresh_windows_settings_without_losing_runtime_variables() {
     let s = Session::new();
     let out = cmd(&s.name, &s.root)
-        .env("PATH", r"C:\Windows\System32;HC_STALE_PATH")
-        .env("HC_PROCESS_ONLY", "preserved")
+        .env("PATH", r"C:\Windows\System32;QC_STALE_PATH")
+        .env("QC_PROCESS_ONLY", "preserved")
         .args(["server", "start"])
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let (code, output) =
-        s.out(&["run", "--timeout", "20", "cmd", "/c", "echo %PATH% & echo %HC_PROCESS_ONLY% & echo %HC_SESSION%"]);
+        s.out(&["run", "--timeout", "20", "cmd", "/c", "echo %PATH% & echo %QC_PROCESS_ONLY% & echo %QC_SESSION%"]);
     assert_eq!(code, 0, "{output}");
-    assert!(!output.contains("HC_STALE_PATH"), "{output}");
+    assert!(!output.contains("QC_STALE_PATH"), "{output}");
     assert!(output.contains("preserved"), "{output}");
     assert!(output.contains(&s.name), "{output}");
 }
@@ -525,16 +525,16 @@ fn new_terminals_refresh_windows_settings_without_losing_runtime_variables() {
 fn an_implicit_windows_start_uses_the_user_environment() {
     let s = Session::new();
     let out = cmd(&s.name, &s.root)
-        .env("PATH", r"C:\Windows\System32;HC_STALE_PATH")
-        .env("HC_PROCESS_ONLY", "should-not-leak")
+        .env("PATH", r"C:\Windows\System32;QC_STALE_PATH")
+        .env("QC_PROCESS_ONLY", "should-not-leak")
         .args(["ls"])
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
     let (code, output) = s.out(&["exec", "cmd", "/d", "/c", "set"]);
     assert_eq!(code, 0, "{output}");
-    assert!(!output.contains("HC_PROCESS_ONLY") && !output.contains("HC_STALE_PATH"), "{output}");
-    assert!(output.contains(&format!("HC_SESSION={}", s.name)), "{output}");
+    assert!(!output.contains("QC_PROCESS_ONLY") && !output.contains("QC_STALE_PATH"), "{output}");
+    assert!(output.contains(&format!("QC_SESSION={}", s.name)), "{output}");
 }
 
 #[test]
@@ -592,7 +592,7 @@ fn registry_changes_after_start_are_seen_by_each_new_terminal() {
         }
     }
     let s = Session::new();
-    let setting = Setting(format!("HC_ENV_{}", s.name.replace('-', "_")));
+    let setting = Setting(format!("QC_ENV_{}", s.name.replace('-', "_")));
     s.json(&["server", "start"]);
     for value in ["first", "second"] {
         setting.set(Some(&format!("%SystemRoot%\\{value}")));
@@ -605,7 +605,7 @@ fn registry_changes_after_start_are_seen_by_each_new_terminal() {
 
 #[test]
 fn a_core_that_would_die_at_ssh_logout_is_refused_not_started() {
-    // Cargo's job kills on close and won't let hc leave, like some ssh
+    // Cargo's job kills on close and won't let qc leave, like some ssh
     // sessions: there, logging out would end every terminal.
     let s = Session::new();
     let out = cmd(&s.name, &s.root).env("SSH_CONNECTION", "10.0.0.1 50000 10.0.0.2 22").args(["ls"]).output().unwrap();
@@ -741,21 +741,21 @@ fn planned_restarts_preserve_the_environment_for_new_terminals() {
     let exe = installed(&s);
     let started = cmd_at(&exe, &s.name, &s.root)
         .env_remove("NO_COLOR")
-        .env_remove("HC_UPDATER_ONLY")
-        .env("HC_SESSION_VALUE", "original")
+        .env_remove("QC_UPDATER_ONLY")
+        .env("QC_SESSION_VALUE", "original")
         .args(["server", "start"])
         .output()
         .unwrap();
     assert!(started.status.success(), "{}", String::from_utf8_lossy(&started.stderr));
     let probe =
-        s.file("environment.ps1", r#"Write-Output "ENV:$env:NO_COLOR|$env:HC_SESSION_VALUE|$env:HC_UPDATER_ONLY""#);
+        s.file("environment.ps1", r#"Write-Output "ENV:$env:NO_COLOR|$env:QC_SESSION_VALUE|$env:QC_UPDATER_ONLY""#);
     let new = release(&s.root.join("new"), "new-build");
     for args in [vec!["server", "restart"], vec!["update", "--from", new.to_str().unwrap()]] {
         let before = s.json(&["server", "status"])["pid"].clone();
         let out = cmd_at(&exe, &s.name, &s.root)
             .env("NO_COLOR", "1")
-            .env("HC_SESSION_VALUE", "updater")
-            .env("HC_UPDATER_ONLY", "leaked")
+            .env("QC_SESSION_VALUE", "updater")
+            .env("QC_UPDATER_ONLY", "leaked")
             .args(&args)
             .output()
             .unwrap();
@@ -771,7 +771,7 @@ fn planned_restarts_preserve_the_environment_for_new_terminals() {
             "terminal.run",
             json!({
                 "argv": ["powershell", "-NoProfile", "-File", probe],
-                "env": {"NO_COLOR": "1", "HC_SESSION_VALUE": "override"},
+                "env": {"NO_COLOR": "1", "QC_SESSION_VALUE": "override"},
             }),
         )
         .unwrap();
@@ -780,7 +780,7 @@ fn planned_restarts_preserve_the_environment_for_new_terminals() {
     s.json(&["server", "stop"]);
     let out = cmd_at(&exe, &s.name, &s.root)
         .env("NO_COLOR", "1")
-        .env("HC_SESSION_VALUE", "fresh")
+        .env("QC_SESSION_VALUE", "fresh")
         .args(["server", "start"])
         .output()
         .unwrap();
@@ -798,7 +798,7 @@ fn fresh_restart_uses_the_callers_environment_and_keeps_running_programs() {
     let s = Session::new();
     let started = cmd(&s.name, &s.root)
         .env("NO_COLOR", "1")
-        .env("HC_SESSION_VALUE", "dirty")
+        .env("QC_SESSION_VALUE", "dirty")
         .args(["server", "start"])
         .output()
         .unwrap();
@@ -807,13 +807,13 @@ fn fresh_restart_uses_the_callers_environment_and_keeps_running_programs() {
     let pid = s.json(&["get", &t])["pid"].clone();
     let out = cmd(&s.name, &s.root)
         .env_remove("NO_COLOR")
-        .env("HC_SESSION_VALUE", "fresh")
+        .env("QC_SESSION_VALUE", "fresh")
         .args(["server", "restart", "--fresh"])
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(s.json(&["get", &t])["pid"], pid);
-    let probe = s.file("fresh.ps1", r#"Write-Output "ENV:$env:NO_COLOR|$env:HC_SESSION_VALUE""#);
+    let probe = s.file("fresh.ps1", r#"Write-Output "ENV:$env:NO_COLOR|$env:QC_SESSION_VALUE""#);
     let (code, out) = s.out(&["run", "--timeout", "15", "powershell", "-NoProfile", "-File", &probe]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("ENV:|fresh"), "{out}");
@@ -823,18 +823,18 @@ fn fresh_restart_uses_the_callers_environment_and_keeps_running_programs() {
 fn a_copied_disks_restart_environment_does_not_replace_the_new_machines() {
     let s = Session::new();
     let machine = herdr_core::platform::machine_id().expect("Windows machine ID");
-    let state = s.root.join("state/herdr-core").join(&s.name);
+    let state = s.root.join("state/quoterm-core").join(&s.name);
     std::fs::create_dir_all(&state).unwrap();
     let snapshot = json!({
         "machine_id": format!("other-{machine}"),
         "boot_id": null,
         "written_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64,
-        "vars": [(std::ffi::OsString::from("HC_SESSION_VALUE"), std::ffi::OsString::from("copied-machine"))],
+        "vars": [(std::ffi::OsString::from("QC_SESSION_VALUE"), std::ffi::OsString::from("copied-machine"))],
     });
     std::fs::write(state.join("restart-env.json"), serde_json::to_vec(&snapshot).unwrap()).unwrap();
-    let out = cmd(&s.name, &s.root).env("HC_SESSION_VALUE", "new-machine").args(["server", "start"]).output().unwrap();
+    let out = cmd(&s.name, &s.root).env("QC_SESSION_VALUE", "new-machine").args(["server", "start"]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let (code, out) = s.out(&["run", "cmd", "/d", "/c", "echo %HC_SESSION_VALUE%"]);
+    let (code, out) = s.out(&["run", "cmd", "/d", "/c", "echo %QC_SESSION_VALUE%"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("new-machine"), "{out}");
 }
@@ -857,11 +857,11 @@ fn a_core_started_from_cmd_keeps_its_environment_across_restart() {
     }
     // cd records cmd.exe's hidden =C: working-directory entry for the drive.
     let script = format!("cd /d \"{}\" && \"{BIN}\" server start", s.root.display());
-    let out = launcher.env("HC_SESSION_VALUE", "saved-from-cmd").args(["/d", "/c"]).raw_arg(script).output().unwrap();
+    let out = launcher.env("QC_SESSION_VALUE", "saved-from-cmd").args(["/d", "/c"]).raw_arg(script).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let out = cmd(&s.name, &s.root).env("HC_SESSION_VALUE", "caller").args(["server", "restart"]).output().unwrap();
+    let out = cmd(&s.name, &s.root).env("QC_SESSION_VALUE", "caller").args(["server", "restart"]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let (code, out) = s.out(&["run", "cmd", "/d", "/c", "echo %HC_SESSION_VALUE%"]);
+    let (code, out) = s.out(&["run", "cmd", "/d", "/c", "echo %QC_SESSION_VALUE%"]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("saved-from-cmd"), "{out}");
 }
@@ -870,7 +870,7 @@ fn a_core_started_from_cmd_keeps_its_environment_across_restart() {
 fn a_failed_environment_handoff_still_restarts_the_core() {
     let s = Session::new();
     let before = s.json(&["server", "start"])["pid"].clone();
-    let blocked = s.root.join("state/herdr-core").join(&s.name).join("restart-env.json");
+    let blocked = s.root.join("state/quoterm-core").join(&s.name).join("restart-env.json");
     std::fs::create_dir(&blocked).unwrap();
     let (code, _) = s.out(&["server", "restart"]);
     assert_eq!(code, 0);
@@ -929,7 +929,7 @@ fn the_folder_a_shell_moves_to_is_seen_and_a_lost_kept_shell_returns_there() {
     s.out(&["send", &cmd, &format!("cd /d \"{dir}\"")]);
     wait_until("cmd's folder", || cwd(&cmd).as_ref() == Some(&expected));
 
-    // PowerShell keeps its location to itself: hc's own shell tells Windows.
+    // PowerShell keeps its location to itself: qc's own shell tells Windows.
     let shell = s.bg(&["--keep"]);
     s.out(&["send", &shell, &format!("Set-Location '{dir}'")]);
     wait_until("PowerShell's folder", || cwd(&shell).as_ref() == Some(&expected));
@@ -979,7 +979,7 @@ fn a_terminal_started_from_inside_a_terminal_has_it_as_parent() {
 
 #[test]
 fn attach_types_into_the_program_and_detaches_on_its_key() {
-    // hc attach runs in a ConPTY console of its own, like over ssh.
+    // qc attach runs in a ConPTY console of its own, like over ssh.
     let s = Session::new();
     let inner = s.bg(&["cmd"]);
     s.shows(&inner, ">");
@@ -998,7 +998,7 @@ fn attach_types_into_the_program_and_detaches_on_its_key() {
 #[test]
 fn configured_shell_uses_argv_and_is_read_live_for_new_and_recovered_terminals() {
     let s = Session::new();
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     let exe = s.root.join("shell with spaces.exe");
     std::fs::copy(std::env::var("COMSPEC").unwrap(), &exe).unwrap();
@@ -1035,7 +1035,7 @@ fn configured_shell_uses_argv_and_is_read_live_for_new_and_recovered_terminals()
 #[test]
 fn a_lost_kept_terminal_shows_what_its_program_left_above_the_new_shell() {
     let s = Session::new();
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(&config, "restore_screen = true\n").unwrap();
     let t = s.bg(&["--keep", "cmd.exe", "/c", "echo left-on-screen& ping -n 120 127.0.0.1 >nul"]);

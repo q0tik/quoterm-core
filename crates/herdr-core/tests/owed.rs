@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 
 fn session() -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     // Ten minutes, shortened (debug builds only).
-    s.env.push(("HC_OWED_FORGET_MS".into(), "1500".into()));
+    s.env.push(("QC_OWED_FORGET_MS".into(), "1500".into()));
     s
 }
 
@@ -25,8 +25,8 @@ fn agent(s: &Session, word: &str) -> String {
 }
 
 fn as_(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
@@ -35,7 +35,7 @@ fn message(s: &Session, id: &str) -> Value {
 }
 
 fn typed(s: &Session, t: &str, id: &str) -> usize {
-    text(s, t).matches(&format!("got:<hc mail=\"{id}\"")).count()
+    text(s, t).matches(&format!("got:<qc mail=\"{id}\"")).count()
 }
 
 #[test]
@@ -127,14 +127,14 @@ fn turn_ends_with_mail_owed_and_mail_sent_at_once_never_hang_the_core() {
 /// A session for bots: conversations sleep after `sleep_ms` quiet, owed mail is forgotten after `forget_ms`.
 fn bot_session(sleep_ms: &str, forget_ms: &str) -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
-    s.env.push(("HC_BOT_SLEEP_MS".into(), sleep_ms.into()));
-    s.env.push(("HC_OWED_FORGET_MS".into(), forget_ms.into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_BOT_SLEEP_MS".into(), sleep_ms.into()));
+    s.env.push(("QC_OWED_FORGET_MS".into(), forget_ms.into()));
     s.json(&["server", "status"]);
     let body = "stty -echo; r state=idle; while read -r l; do r state=working; echo \"got:$l\"; r state=idle; done";
     let agent = executable(&s, &format!("#!/bin/sh\n{}\n", script(&s, body)));
-    let dir = s.root.join("config/herdr-core/bots/cto");
+    let dir = s.root.join("config/quoterm-core/bots/cto");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("bot.md"), format!("---\nname: CTO\ncommand: {agent}\n---\nYou are bot cto.\n")).unwrap();
     s

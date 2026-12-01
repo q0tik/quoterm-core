@@ -22,11 +22,11 @@ base = os.environ.get("RELEASES_URL", "https://raw.githubusercontent.com/q0tik/q
 downloads = (os.environ.get("DOWNLOADS_URL") or f"{base}/core/{version}").rstrip("/")
 
 targets = {}
-for f in sorted([*pathlib.Path(sys.argv[1]).glob("herdr-core-*.tar.gz"), *pathlib.Path(sys.argv[1]).glob("herdr-core-*.zip")]):
+for f in sorted([*pathlib.Path(sys.argv[1]).glob("quoterm-core-*.tar.gz"), *pathlib.Path(sys.argv[1]).glob("quoterm-core-*.zip")]):
     name = f.name.removeprefix("herdr-core-").removesuffix(".tar.gz").removesuffix(".zip")
     targets[name] = {"url": f"{downloads}/{f.name}", "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
 if not targets:
-    sys.exit(f"manifest: no herdr-core-*.tar.gz or .zip in {sys.argv[1]}")
+    sys.exit(f"manifest: no quoterm-core-*.tar.gz or .zip in {sys.argv[1]}")
 
 doc = {"version": version, "generation": generation, "notes": os.environ.get("NOTES") or f"herdr-core {version}", "targets": targets}
 print(json.dumps(doc, indent=2))

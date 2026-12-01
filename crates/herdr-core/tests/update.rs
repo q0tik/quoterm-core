@@ -17,7 +17,7 @@ fn an_up_to_date_binary_restarts_only_an_older_running_core() {
         json!({"version": version, "generation": herdr_core::api::GENERATION, "targets": {}}).to_string(),
     )
     .unwrap();
-    s.env.push(("HERDR_RELEASES_URL".into(), format!("file://{}", s.root.display())));
+    s.env.push(("QC_RELEASES_URL".into(), format!("file://{}", s.root.display())));
     let args = ["update", "--version", version];
     assert_eq!(s.json(&args)["updated"], false);
     assert!(!s.connect_ok(), "checking an absent core must not start one");
@@ -89,12 +89,12 @@ fn an_install_in_a_read_only_folder_explains_how_to_update_it() {
 #[test]
 fn update_from_a_file_swaps_hc_and_keeps_everything_running() {
     let mut s = Session::new();
-    s.env.push(("HC_SESSION_VALUE".into(), "original".into()));
+    s.env.push(("QC_SESSION_VALUE".into(), "original".into()));
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
-    std::os::unix::fs::symlink("herdr-core", dir.join("hc")).unwrap();
-    s.bin = dir.join("hc"); // run as `hc`, the way people do
+    std::os::unix::fs::symlink("herdr-core", dir.join("qc")).unwrap();
+    s.bin = dir.join("qc"); // run as `qc`, the way people do
     s.json(&["server", "start"]);
     let t = run(&s, &["sh", "-c", "echo before; while read l; do echo got-$l; done"]);
     let pid = s.json(&["server", "status"])["pid"].clone();
@@ -102,22 +102,22 @@ fn update_from_a_file_swaps_hc_and_keeps_everything_running() {
     let out = s
         .cmd()
         .env("NO_COLOR", "1")
-        .env("HC_SESSION_VALUE", "updater")
-        .env("HC_UPDATER_ONLY", "leaked")
+        .env("QC_SESSION_VALUE", "updater")
+        .env("QC_UPDATER_ONLY", "leaked")
         .args(["update", "--from", BIN])
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let r: Value = serde_json::from_slice(&out.stdout).unwrap();
     let real = std::fs::canonicalize(dir.join("herdr-core")).unwrap(); // macOS: /var is /private/var
-    assert_eq!(r["path"], real.display().to_string(), "the file hc runs from, not the link: {r}");
-    assert!(r["was"].as_str().unwrap().starts_with("hc ") && r["now"].as_str().unwrap().starts_with("hc "), "{r}");
+    assert_eq!(r["path"], real.display().to_string(), "the file qc runs from, not the link: {r}");
+    assert!(r["was"].as_str().unwrap().starts_with("qc ") && r["now"].as_str().unwrap().starts_with("qc "), "{r}");
     assert_eq!(r["restarted"], true);
     assert_ne!(s.json(&["server", "status"])["pid"], pid, "a new core runs");
-    assert!(dir.join("hc").is_symlink(), "the link stays a link");
+    assert!(dir.join("qc").is_symlink(), "the link stays a link");
     s.json(&["send", &t, "after"]);
     wait_until("the terminal still answers", || text(&s, &t).contains("got-after"));
-    let probe = "printf 'ENV:%s|%s|%s\\n' \"${NO_COLOR-unset}\" \"$HC_SESSION_VALUE\" \"${HC_UPDATER_ONLY-unset}\"";
+    let probe = "printf 'ENV:%s|%s|%s\\n' \"${NO_COLOR-unset}\" \"$QC_SESSION_VALUE\" \"${QC_UPDATER_ONLY-unset}\"";
     let out = s.hc(&["run", "sh", "-c", probe]);
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("ENV:unset|original|unset"), "{out:?}");
@@ -127,7 +127,7 @@ fn update_from_a_file_swaps_hc_and_keeps_everything_running() {
         "terminal.run",
         json!({
             "argv": ["sh", "-c", probe],
-            "env": {"NO_COLOR": "1", "HC_SESSION_VALUE": "override"},
+            "env": {"NO_COLOR": "1", "QC_SESSION_VALUE": "override"},
         }),
     )
     .unwrap();
@@ -136,7 +136,7 @@ fn update_from_a_file_swaps_hc_and_keeps_everything_running() {
     });
 
     let older = s.root.join("older");
-    std::fs::write(&older, "#!/bin/sh\necho 'hc 0.0.1'\n").unwrap();
+    std::fs::write(&older, "#!/bin/sh\necho 'qc 0.0.1'\n").unwrap();
     std::fs::set_permissions(&older, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let (_, e) = s.err(&["--json", "update", "--from", older.to_str().unwrap()]);
     assert_eq!(e["error"]["kind"], "refused", "never older by accident: {e}");

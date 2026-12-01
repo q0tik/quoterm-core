@@ -8,8 +8,8 @@ use std::time::Duration;
 
 fn session() -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "300".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "300".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     s
 }
 
@@ -22,9 +22,9 @@ fn run(s: &Session, extra: &[&str], body: &str) -> String {
     s.json(&args)["address"].as_str().unwrap().to_string()
 }
 
-/// `hc` as if typed inside terminal `t` (its HC_TERMINAL_ID).
+/// `qc` as if typed inside terminal `t` (its QC_TERMINAL_ID).
 fn hc_in(s: &Session, t: &str, args: &[&str]) -> Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args(args).output().unwrap();
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args(args).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
@@ -33,12 +33,12 @@ fn hc_in(s: &Session, t: &str, args: &[&str]) -> Value {
 fn invalid_config_keeps_pending_parent_notes_responsive_and_uses_the_default_hold() {
     for setting in ["draft_wait", "notes_quiet"] {
         let mut s = session();
-        s.env.push(("HC_DRAFT_MS".into(), "2500".into()));
+        s.env.push(("QC_DRAFT_MS".into(), "2500".into()));
         let p = run(&s, &[], "stty -echo; r state=idle; while read -r l; do echo \"parent-got:$l\"; done");
         wait_until("parent ready", || get(&s, &p)["reported"] == true);
         let mut person = common::framed::Viewer::attach(&s, &p, 80, 24, json!({}));
         let kid = run(&s, &["--parent", &p], "w news");
-        let config = s.root.join("config/herdr-core/config.toml");
+        let config = s.root.join("config/quoterm-core/config.toml");
         std::fs::create_dir_all(config.parent().unwrap()).unwrap();
         std::fs::write(&config, format!("{setting} = inf\n")).unwrap();
         person.typed(b"my draft");
@@ -64,9 +64,9 @@ fn invalid_config_keeps_pending_parent_notes_responsive_and_uses_the_default_hol
         let response: Value = serde_json::from_str(&response).unwrap();
         assert_eq!(response["result"]["reported"], true, "{response}");
         assert!(!text(&s, &p).contains("parent-got:"), "note submitted the draft early");
-        wait_until("note with invalid config", || text(&s, &p).contains(&format!("<hc>{kid} exited")));
+        wait_until("note with invalid config", || text(&s, &p).contains(&format!("<qc>{kid} exited")));
         assert!(start.elapsed() >= Duration::from_millis(2400), "default draft hold was skipped");
-        let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap();
+        let log = std::fs::read_to_string(s.root.join("state/quoterm-core/test/core.log")).unwrap();
         assert_eq!(log.matches("using delivery defaults").count(), 1, "{log}");
         assert!(log.contains(setting), "{log}");
     }
@@ -75,7 +75,7 @@ fn invalid_config_keeps_pending_parent_notes_responsive_and_uses_the_default_hol
 #[test]
 fn a_parent_note_waits_for_a_draft_and_survives_a_dialog_while_waiting() {
     let mut s = session();
-    s.env.push(("HC_DRAFT_MS".into(), "3000".into()));
+    s.env.push(("QC_DRAFT_MS".into(), "3000".into()));
     let p = run(
         &s,
         &[],
@@ -93,9 +93,9 @@ fn a_parent_note_waits_for_a_draft_and_survives_a_dialog_while_waiting() {
     wait_until("parent dialog", || get(&s, &p)["status"]["state"] == "blocked");
     person.typed(b"\r");
     std::thread::sleep(Duration::from_millis(400));
-    assert!(!text(&s, &p).contains("<hc>"), "note answered the dialog");
+    assert!(!text(&s, &p).contains("<qc>"), "note answered the dialog");
     touch(&s, "free");
-    wait_until("note after the dialog", || text(&s, &p).contains(&format!("parent-got:<hc>{kid} is blocked")));
+    wait_until("note after the dialog", || text(&s, &p).contains(&format!("parent-got:<qc>{kid} is blocked")));
     let got = text(&s, &p);
     assert!(got.contains("parent-got:my draft"), "{got}");
     assert_eq!(got.matches("is blocked").count(), 1, "{got}");
@@ -104,7 +104,7 @@ fn a_parent_note_waits_for_a_draft_and_survives_a_dialog_while_waiting() {
 #[test]
 fn a_terminal_is_nobodys_caller_in_another_session() {
     let s = session();
-    let other = |args: &[&str]| s.cmd().env("HC_SESSION", "other").args(args).output().unwrap();
+    let other = |args: &[&str]| s.cmd().env("QC_SESSION", "other").args(args).output().unwrap();
     let stranger = String::from_utf8(other(&["run", "--bg", "sleep", "100"]).stdout).unwrap();
     assert!(stranger.contains("\"t1\""), "the other session has its own t1: {stranger}");
     let bin = s.bin.display().to_string();
@@ -112,7 +112,7 @@ fn a_terminal_is_nobodys_caller_in_another_session() {
         &s,
         &[],
         &format!(
-            "{bin} run --bg --name same sleep 100; HC_SESSION=other {bin} run --bg --name across sleep 100; sleep 100"
+            "{bin} run --bg --name same sleep 100; QC_SESSION=other {bin} run --bg --name across sleep 100; sleep 100"
         ),
     );
     assert_eq!(p, "t1");
@@ -166,19 +166,19 @@ fn only_a_blocked_errored_or_exited_child_is_a_note() {
     touch(&s, "a");
     wait_until("done", || get(&s, &kid)["status"]["state"] == "done");
     std::thread::sleep(Duration::from_millis(800));
-    assert!(!text(&s, &p).contains("<hc>"), "a finished turn is the child's to report");
+    assert!(!text(&s, &p).contains("<qc>"), "a finished turn is the child's to report");
     touch(&s, "b");
     wait_until("blocked note", || {
         text(&s, &p)
-            .contains(&format!("parent-got:<hc>{kid} reviewer is blocked (permission). See: hc read {kid}</hc>"))
+            .contains(&format!("parent-got:<qc>{kid} reviewer is blocked (permission). See: qc read {kid}</qc>"))
     });
     touch(&s, "e");
     wait_until("error note", || {
-        text(&s, &p).contains(&format!("parent-got:<hc>{kid} reviewer hit an error: boom. See: hc read {kid}</hc>"))
+        text(&s, &p).contains(&format!("parent-got:<qc>{kid} reviewer hit an error: boom. See: qc read {kid}</qc>"))
     });
     touch(&s, "c");
     wait_until("exit note", || {
-        text(&s, &p).contains(&format!("parent-got:<hc>{kid} reviewer exited (exit 3). Read: hc read {kid}</hc>"))
+        text(&s, &p).contains(&format!("parent-got:<qc>{kid} reviewer exited (exit 3). Read: qc read {kid}</qc>"))
     });
     assert_eq!(text(&s, &p).matches("is blocked").count(), 1, "each piece of news once");
 }
@@ -192,8 +192,8 @@ fn a_plain_programs_end_is_a_note_with_its_last_lines_unless_the_parent_saw_it()
     let silent = run(&s, &["--parent", &p], "w b; exit 4");
     touch(&s, "a");
     wait_until("success note", || {
-        text(&s, &p).contains(&format!("parent-got:<hc>{ok} build exited (exit 0). Last lines:"))
-            && text(&s, &p).contains(&format!("parent-got:Read: hc read {ok}</hc>"))
+        text(&s, &p).contains(&format!("parent-got:<qc>{ok} build exited (exit 0). Last lines:"))
+            && text(&s, &p).contains(&format!("parent-got:Read: qc read {ok}</qc>"))
     });
     let got: Vec<String> = text(&s, &p).lines().map(String::from).collect();
     let line = |n: u32| got.contains(&format!("parent-got:line{n}"));
@@ -202,7 +202,7 @@ fn a_plain_programs_end_is_a_note_with_its_last_lines_unless_the_parent_saw_it()
 
     touch(&s, "b");
     wait_until("failure note, nothing to show", || {
-        text(&s, &p).contains(&format!("parent-got:<hc>{silent} exited (exit 4). Read: hc read {silent}</hc>"))
+        text(&s, &p).contains(&format!("parent-got:<qc>{silent} exited (exit 4). Read: qc read {silent}</qc>"))
     });
     // A program it waited for is no note: it has the result already.
     hc_in(&s, &p, &["--json", "run", "sh", "-c", "echo waited-for"]);
@@ -224,11 +224,11 @@ fn notes_reach_a_working_parent_but_never_a_blocked_one() {
     touch(&s, "a");
     touch(&s, "b");
     std::thread::sleep(Duration::from_millis(800));
-    assert!(!text(&s, &p).contains("<hc>"), "never typed into a blocked parent");
+    assert!(!text(&s, &p).contains("<qc>"), "never typed into a blocked parent");
     touch(&s, "free");
     wait_until("both notes, while it works", || {
         let t = text(&s, &p);
-        t.contains(&format!("<hc>{a} exited (exit 0)")) && t.contains(&format!("<hc>{b} is blocked (permission)"))
+        t.contains(&format!("<qc>{a} exited (exit 0)")) && t.contains(&format!("<qc>{b} is blocked (permission)"))
     });
 }
 
@@ -249,7 +249,7 @@ fn only_news_the_parent_has_not_seen_becomes_a_note() {
 
     let waiting = {
         let mut cmd = s.cmd();
-        cmd.env("HC_TERMINAL_ID", &p).args(["wait", &waited, "--timeout", "10"]);
+        cmd.env("QC_TERMINAL_ID", &p).args(["wait", &waited, "--timeout", "10"]);
         std::thread::spawn(move || cmd.output().unwrap())
     };
     std::thread::sleep(Duration::from_millis(300));
@@ -261,7 +261,7 @@ fn only_news_the_parent_has_not_seen_becomes_a_note() {
 
     touch(&s, "free");
     std::thread::sleep(Duration::from_millis(1500));
-    assert!(!text(&s, &p).contains("<hc>"), "nothing new to tell: {}", text(&s, &p));
+    assert!(!text(&s, &p).contains("<qc>"), "nothing new to tell: {}", text(&s, &p));
 }
 
 #[test]
@@ -308,7 +308,7 @@ fn every_wait_wakes_when_someone_messages_the_waiter() {
     // The child keeps working but reports in: the parent can't read it until its wait ends.
     let one = {
         let mut cmd = s.cmd();
-        cmd.env("HC_TERMINAL_ID", &p).args(["wait", &kid, "--timeout", "10"]);
+        cmd.env("QC_TERMINAL_ID", &p).args(["wait", &kid, "--timeout", "10"]);
         std::thread::spawn(move || serde_json::from_slice::<Value>(&cmd.output().unwrap().stdout).unwrap())
     };
     std::thread::sleep(Duration::from_millis(300));
@@ -355,7 +355,7 @@ fn messages_between_agents_say_who_sent_them() {
     wait_until("reported", || get(&s, &sender)["reported"] == true && get(&s, &agent)["reported"] == true);
 
     hc_in(&s, &sender, &["send", &agent, "review it"]);
-    wait_until("tagged", || text(&s, &agent).contains(&format!("got:<hc from=\"{sender} boss\">review it</hc>")));
+    wait_until("tagged", || text(&s, &agent).contains(&format!("got:<qc from=\"{sender} boss\">review it</qc>")));
     s.json(&["send", &agent, "from a person"]);
     let line = |t: &str, want: &str| text(&s, t).lines().any(|l| l.trim_end() == want);
     wait_until("a person's send is untouched", || line(&agent, "got:from a person"));
@@ -365,9 +365,9 @@ fn messages_between_agents_say_who_sent_them() {
 
 #[test]
 fn notes_off_means_plain_messages_too() {
-    // `notes = false`: nothing hc adds on its own, tags included.
+    // `notes = false`: nothing qc adds on its own, tags included.
     let s = session();
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "notes = false\n").unwrap();
     let echo = "stty -echo; r state=idle; while read -r l; do echo \"got:$l\"; done";
@@ -382,7 +382,7 @@ fn notes_off_means_plain_messages_too() {
     touch(&s, "a");
     wait_until("blocked", || get(&s, &kid)["status"]["state"] == "blocked");
     std::thread::sleep(Duration::from_millis(1000));
-    assert!(!text(&s, &sender).contains("<hc>"), "{}", text(&s, &sender));
+    assert!(!text(&s, &sender).contains("<qc>"), "{}", text(&s, &sender));
 }
 
 #[test]
@@ -393,13 +393,13 @@ fn no_notes_into_programs_that_are_not_agents() {
     touch(&s, "a");
     wait_until("blocked", || get(&s, &kid)["status"]["state"] == "blocked");
     std::thread::sleep(Duration::from_millis(1000));
-    assert!(!text(&s, &p).contains("<hc>"));
+    assert!(!text(&s, &p).contains("<qc>"));
 }
 
-/// `hc wait --children <mode>` inside `p`, in the background.
+/// `qc wait --children <mode>` inside `p`, in the background.
 fn wait_children(s: &Session, p: &str, mode: &str) -> std::thread::JoinHandle<Value> {
     let mut cmd = s.cmd();
-    cmd.env("HC_TERMINAL_ID", p).args(["wait", "--children", mode, "--timeout", "10"]);
+    cmd.env("QC_TERMINAL_ID", p).args(["wait", "--children", mode, "--timeout", "10"]);
     std::thread::spawn(move || serde_json::from_slice::<Value>(&cmd.output().unwrap().stdout).unwrap())
 }
 
@@ -498,7 +498,7 @@ fn rm_children_go_once_a_waiting_parent_has_the_exit_code() {
     let kid = run(&s, &["--parent", &p, "--rm"], "w a; exit 5");
     let waiting = {
         let mut cmd = s.cmd();
-        cmd.env("HC_TERMINAL_ID", &p).args(["wait", &kid, "--timeout", "10"]);
+        cmd.env("QC_TERMINAL_ID", &p).args(["wait", &kid, "--timeout", "10"]);
         std::thread::spawn(move || serde_json::from_slice::<Value>(&cmd.output().unwrap().stdout).unwrap())
     };
     std::thread::sleep(Duration::from_millis(300));
