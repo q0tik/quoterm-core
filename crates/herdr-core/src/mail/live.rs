@@ -218,6 +218,8 @@ fn round(core: &Arc<Core>) {
     if core.mail.stopping.load(Ordering::SeqCst) {
         return;
     }
+    // Items' outbox first, before mail's lock (items -> mail).
+    crate::items::live::drain(core);
     let seen = {
         let mut st = core.lock();
         let mut guessed = false;

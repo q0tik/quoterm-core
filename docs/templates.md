@@ -19,6 +19,7 @@ Do not edit files or start other agents.
 Report bugs with file paths, lines, and a short reason.
 A task that came by mail (tagged <hc mail="…" reply="…">) is answered only with the command in its reply attribute (hc mail reply m42 "…"), never as text on screen and never with hc send.
 A task a parent typed in without mail: report back with hc send.
+Work the owner should see is an item (hc item add); questions to the owner go with hc item ask, never as text on screen.
 ```
 
 The mail line lets an agent answer in the conversation the task came from

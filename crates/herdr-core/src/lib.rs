@@ -12,6 +12,7 @@ pub mod foreground;
 pub mod holder;
 pub mod holder_proto;
 pub mod input;
+pub mod items;
 mod kept;
 pub mod keys;
 pub mod locale;
@@ -40,6 +41,10 @@ pub mod terminals;
 pub mod viewers;
 pub mod wait;
 pub mod wire;
+
+/// The command agents type (in mail's envelopes, items' hints), as the binary
+/// is called today: the one place to change when the CLI is renamed.
+pub const CLI: &str = "hc";
 
 /// The folder tests put their scratch data in: `HC_TEST_TMPDIR` if set, else
 /// /var/tmp, whose short path keeps socket paths under the macOS limit.

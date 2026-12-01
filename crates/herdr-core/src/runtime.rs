@@ -47,6 +47,7 @@ pub struct Core {
     pub mail: crate::mail::live::Mail,
     /// Conversations of bots waiting for a terminal (see `bots::want`).
     pub bots_wanted: crate::bots::Wanted,
+    pub items: crate::items::live::Items,
 }
 
 #[derive(Default)]
@@ -200,6 +201,7 @@ impl Core {
             restart: Default::default(),
             registry_writer: RegistryWriter::new(paths.state.join("terminals.json"))?,
             mail: crate::mail::live::Mail::open(&paths.state)?,
+            items: crate::items::live::Items::open(&paths.state)?,
             paths,
             state: Mutex::new(State { reg, docs, machines, peers, bots, ..Default::default() }),
             changed: Notify::new(),

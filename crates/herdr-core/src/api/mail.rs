@@ -5,7 +5,7 @@ use crate::mail::{Filter, Message, OWNER, Route, Send, Thread};
 /// Whose mail a caller handles. In a terminal, that terminal's agent, and only
 /// while one reports status there; outside every terminal (a person's shell,
 /// a script, the app), the owner. A terminal is never the owner.
-fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
+pub(super) fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
     let Some(caller) = caller.filter(|c| !c.starts_with("ppid:")) else { return Ok(OWNER.into()) };
     if caller.contains('/') {
         return Err(RpcError::invalid_params("mail stays on one machine: send from a terminal here"));
@@ -28,7 +28,7 @@ fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
 }
 
 /// The caller's mailbox: a terminal leading (or that led) a bot's conversation is that conversation.
-fn me(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
+pub(super) fn me(core: &Core, caller: Option<&str>) -> Result<String, RpcError> {
     let mailbox = mailbox_of(core, caller)?;
     Ok(core.mail.read(|book| book.mailbox(&mailbox)))
 }
@@ -150,5 +150,7 @@ pub(super) async fn mail_nudge(core: Ctx<'_>, p: MailNudgeParams) -> Result<Mess
 }
 
 pub(super) async fn mail_digest(core: Ctx<'_>, _: Empty) -> Result<crate::owed::Digest, RpcError> {
-    Ok(core.mail.read(|book| crate::owed::digest(book, now_ms())))
+    let mut digest = core.mail.read(|book| crate::owed::digest(book, now_ms()));
+    core.items.read(|book| crate::items::needs_you(&mut digest, book));
+    Ok(digest)
 }

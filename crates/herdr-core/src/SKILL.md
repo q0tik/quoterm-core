@@ -148,6 +148,10 @@ command (`hc mail send reviewer "Check y.rs" --in m42`): the answer comes back
 to you in the same conversation. "Mail" at the end has the rest, `hc bots` and
 `hc routines` too (bots: `hc --skill bots`).
 
+Work the owner should see is an item (`hc item add`); ask the owner only with
+`hc item ask`, never on screen or by mail. The answer comes as mail tagged
+`item=`: read, act, `hc mail ack`. `hc item --help` has the rest.
+
 ## Run programs
 
 API clients that already know a terminal's pane size can pass `size: {cols, rows}`
@@ -383,6 +387,7 @@ paths start at your current folder. Prefer explicit paths for remote work.
 - Never `hc server stop` or restart the user's core unless asked. It affects
   every terminal. Tests need their own `HC_SESSION` and scratch XDG paths.
 - Errors are `{error: {kind, message, hint}}` on stderr. Exit codes include
-  3 not_found, 7 needs_target, 9 blocked, 10 status_mismatch, 11 finished.
+  3 not_found, 7 needs_target, 9 blocked, 10 status_mismatch, 11 finished,
+  12 conflict.
 - Codex must run with `--no-daemon` (including templates), or its commands
   execute outside hc.

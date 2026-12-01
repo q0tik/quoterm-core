@@ -282,6 +282,13 @@ mod files {
             threads: vec![serde_json::from_value(thread).unwrap()],
         });
         assert_eq!(plan(std::slice::from_ref(&r), &|_| false, &book, t + 90_000, &msk), []);
+        // An item's mail forgotten counts too (mail ls hides items' mail; this does not).
+        let mut item = message("m70", "bot:cto#th30", "th30");
+        (item.item, item.forgotten_ms) = (Some("i13".into()), Some(t + 60_000));
+        book.apply(Change { messages: vec![item], threads: vec![] });
+        let steps = plan(std::slice::from_ref(&r), &|_| false, &book, t + 120_000, &msk);
+        let [Step::Run { text, .. }] = steps.as_slice() else { panic!("{steps:?}") };
+        assert!(text.contains("m70 (bot:cto#th30)") && !text.contains("m42"), "{text}");
         assert_eq!(info(&Ok(r), &book, t + 90_000, &msk).next_ms, None);
         // Events of items wait for items in the core.
         assert!(parse("cto", "x", "---\non: item-idle\n---\nx", 0, &msk).unwrap_err().contains("item-idle"));
