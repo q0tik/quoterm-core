@@ -426,7 +426,7 @@ fn a_bundle_update_preserves_read_only_aliases_to_the_active_executable() {
     let source = s.root.join("Quoterm Core.app/Contents/MacOS/qc");
     let path_bin = s.root.join("path-bin");
     std::fs::create_dir(&path_bin).unwrap();
-    let install = |dest: &Path| {
+    let install = |dest: &std::path::Path| {
         s.program(source.to_str().unwrap())
             .arg("--hc-install-bundle")
             .arg(&source)
