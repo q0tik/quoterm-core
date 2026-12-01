@@ -348,7 +348,7 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
         let _ = std::fs::remove_dir_all(slot);
     }
     // LaunchServices doesn't find apps in hidden folders by itself. Unknown to
-    // it, the first Local Network prompt names `herdr-core` with Apple's generic text.
+    // it, the first Local Network prompt names `qc` with Apple's generic text.
     if result.is_ok() {
         let _ = Command::new(LSREGISTER).arg("-f").arg(&active).output();
     }

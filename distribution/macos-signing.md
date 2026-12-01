@@ -1,6 +1,6 @@
 # macOS release signing and notarization
 
-In herdr-core's GitHub **release** environment, add these secrets with the
+In quoterm-core's GitHub **release** environment, add these secrets with the
 **same values as herdr-app's release environment**:
 
 - `APPLE_CERTIFICATE_P12`: base64-encoded Developer ID Application certificate
@@ -15,7 +15,7 @@ hardened runtime and notarized before packaging; rejection fails the release.
 Manual/untagged release builds use ad-hoc signing without production credentials.
 
 The signature uses the stable identifier `dev.herdr.core`. The executable has
-a bound Info.plist naming **Herdr Core** and explaining privacy requests made
+a bound Info.plist naming **Quoterm Core** and explaining privacy requests made
 by terminal programs. Existing Herdr.app grants do not transfer. Grants to
 ad-hoc builds may need to be granted again on the first Developer ID release.
 Keep the signing team and identifier stable across updates. This does not
