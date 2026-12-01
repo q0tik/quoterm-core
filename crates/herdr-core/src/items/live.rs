@@ -63,7 +63,7 @@ fn bot_gone(st: &crate::runtime::State, agent: &str) -> Option<String> {
 /// `mail`: after its mail is made, before the line saying so.
 fn crash_point(at: &str) {
     #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("HC_ITEMS_CRASH_AFTER_WRITE")
+    if let Some(path) = crate::legacy::var_os("QC_ITEMS_CRASH_AFTER_WRITE")
         && std::fs::read_to_string(&path).is_ok_and(|s| s.trim() == at)
         && std::fs::remove_file(&path).is_ok()
     {

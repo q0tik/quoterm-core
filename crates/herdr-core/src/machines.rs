@@ -21,16 +21,16 @@ pub struct Machine {
     #[serde(default)]
     pub via: bool,
     /// Short-lived (a sandbox for a task): clients may show it apart from the
-    /// machines that stay. hc treats it like any other.
+    /// machines that stay. qc treats it like any other.
     #[serde(default)]
     pub temporary: bool,
-    /// The hc session there (null: its default).
+    /// The qc session there (null: its default).
     pub session: Option<String>,
     /// The other core's permanent id.
     pub id: String,
     /// What that core calls itself (its hostname).
     pub host: String,
-    /// Its hc version when last seen.
+    /// Its qc version when last seen.
     pub version: String,
     /// Last observed systemd logout protection; null for old or unsupported cores.
     #[serde(default)]
@@ -46,7 +46,7 @@ impl Machine {
     }
 }
 
-/// How hc gets there: `ssh <target> <line>`, or `<target> <line>` (`via`).
+/// How qc gets there: `ssh <target> <line>`, or `<target> <line>` (`via`).
 #[derive(Clone, Copy)]
 pub struct Reach<'a> {
     pub target: &'a str,
@@ -58,7 +58,7 @@ impl Reach<'_> {
     fn add(&self) -> String {
         match self.via {
             true => crate::platform::via_add_hint(self.target),
-            false => format!("hc machine add {}", self.target),
+            false => format!("qc machine add {}", self.target),
         }
     }
 
@@ -79,7 +79,7 @@ impl Reach<'_> {
             // A pipe from the detached core must not open a console of its own.
             cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
         }
-        if std::env::var_os("HC_SSH").is_none() {
+        if crate::legacy::var_os("QC_SSH").is_none() {
             cmd.arg("-T");
         }
         cmd.arg(self.target).arg(line);
@@ -91,7 +91,7 @@ impl Reach<'_> {
 pub fn unknown(machines: &[Machine], name: &str) -> crate::rpc::RpcError {
     let names: Vec<&str> = machines.iter().map(|m| m.name.as_str()).collect();
     let hint = if names.is_empty() {
-        "no machines yet: hc machine add <ssh-target>".into()
+        "no machines yet: qc machine add <ssh-target>".into()
     } else {
         format!("machines: {}", names.join(", "))
     };
@@ -173,12 +173,12 @@ fn control_path(paths: &crate::paths::Paths, target: &str) -> std::path::PathBuf
 }
 
 /// `ssh` riding the shared login when there is one, with `extra` options; or
-/// `$HC_SSH` in its place (tests), which takes only the target and the remote
+/// `$QC_SSH` in its place (tests), which takes only the target and the remote
 /// command. Only `login` creates the shared login: one made by the line (or
 /// an install) would end with it, and take every connection riding it along
-/// (an update restarting hc there ended its own upload that way).
+/// (an update restarting qc there ended its own upload that way).
 fn ssh(paths: &crate::paths::Paths, target: &str, extra: &[&str]) -> std::process::Command {
-    if let Some(fake) = std::env::var_os("HC_SSH") {
+    if let Some(fake) = crate::legacy::var_os("QC_SSH") {
         return std::process::Command::new(fake);
     }
     let mut ssh = std::process::Command::new("ssh");
@@ -217,7 +217,7 @@ pub fn login(paths: &crate::paths::Paths, to: Reach) -> Result<(), RpcError> {
 /// Ends the shared login to `target`, if one is up (a forgotten machine).
 pub fn logout(paths: &crate::paths::Paths, to: Reach) {
     let target = to.target;
-    if cfg!(unix) && std::env::var_os("HC_SSH").is_none() && !to.via {
+    if cfg!(unix) && crate::legacy::var_os("QC_SSH").is_none() && !to.via {
         let mut cmd = ssh(paths, target, &[]);
         cmd.args(["-O", "exit", target])
             .stdin(std::process::Stdio::null())
@@ -234,14 +234,24 @@ fn is_windows(target: &str) -> bool {
     WINDOWS.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|t| t == target)
 }
 
-/// Where install.ps1 puts hc, from the home folder an ssh session starts in.
+/// Where install.ps1 puts qc, from the home folder an ssh session starts in.
 /// Not PATH: sessions riding a shared login keep the PATH from before an
 /// install. `.\` reads the same in cmd and PowerShell.
-const WINDOWS_HC: &str = r".\AppData\Local\Programs\herdr-core\herdr-core.exe";
+const WINDOWS_QC: &str = r".\AppData\Local\Programs\quoterm-core\qc.exe";
+/// Where install.ps1 put it before qc (until the old names go).
+const WINDOWS_OLD: &str = r".\AppData\Local\Programs\herdr-core\herdr-core.exe"; // before qc
 
-/// The pipe to the core there: `herdr-core connect`, found on PATH, else in
-/// ~/.local/bin. On Windows, whose shell may be cmd or PowerShell, one line
-/// both read alike; the installer put hc on PATH. Never prompts: a login a
+/// `cmd` that runs `{exe} args` with qc, else with an older install, else says there is none.
+fn windows_run(args: &str) -> String {
+    format!(
+        "cmd /d /c \"if exist {WINDOWS_QC} ({WINDOWS_QC} {args}) else if exist {WINDOWS_OLD} ({WINDOWS_OLD} {args}) \
+         else (echo {NOT_HERE} 1>&2 & exit /b 127)\""
+    )
+}
+
+/// The pipe to the core there: `qc connect` (or an older release's
+/// `herdr-core connect`), found on PATH, else in ~/.local/bin. On Windows, whose shell may be cmd or PowerShell, one line
+/// both read alike; the installer put qc on PATH. Never prompts: a login a
 /// person must type fails fast.
 fn pipe(
     paths: &crate::paths::Paths,
@@ -251,13 +261,13 @@ fn pipe(
 ) -> Result<tokio::process::Command, RpcError> {
     let remote = if windows {
         let session = session.map(|s| format!(" --session {s}")).unwrap_or_default();
-        format!(
-            "cmd /d /c \"if exist {WINDOWS_HC} ({WINDOWS_HC} connect{session}) else (echo {NOT_HERE} 1>&2 & exit /b 127)\""
-        )
+        windows_run(&format!("connect{session}"))
     } else {
-        let session = session.map(|s| format!("HC_SESSION={s} ")).unwrap_or_default();
+        // Older cores there read only QC_SESSION.
+        let session = session.map(|s| format!("QC_SESSION={s} HC_SESSION={s} ")).unwrap_or_default();
         format!(
-            "sh -c 'p=$(command -v herdr-core) || p=$HOME/.local/bin/herdr-core; [ -x \"$p\" ] || {{ echo \"{NOT_HERE}\" >&2; exit 127; }}; {session}exec \"$p\" connect'"
+            "sh -c 'p=$(command -v qc || command -v herdr-core) || p=$HOME/.local/bin/qc; [ -x \"$p\" ] || p=$HOME/.local/bin/herdr-core; \
+             [ -x \"$p\" ] || {{ echo \"{NOT_HERE}\" >&2; exit 127; }}; {session}exec \"$p\" connect'"
         )
     };
     let options = ["BatchMode=yes", "ConnectTimeout=10", "ServerAliveInterval=15", "ServerAliveCountMax=4"];
@@ -267,8 +277,8 @@ fn pipe(
     Ok(cmd)
 }
 
-/// What the pipe's line says when there is no hc there.
-const NOT_HERE: &str = "herdr-core is not installed here";
+/// What the pipe's line says when there is no qc there.
+const NOT_HERE: &str = "qc is not installed here";
 
 fn unreachable(to: Reach, why: &str) -> RpcError {
     let target = to.target;
@@ -378,9 +388,9 @@ async fn dial_once(
             // Some connection wrappers collapse all remote failures to exit code 1.
             if status == Some(127) || err.contains(NOT_HERE) {
                 return Err(RpcError::new(
-                    "hc_missing",
-                    format!("hc is not installed on {target}"),
-                    format!("in a terminal, `{}` offers to copy this hc there", to.add()),
+                    "qc_missing",
+                    format!("qc is not installed on {target}"),
+                    format!("in a terminal, `{}` offers to copy this qc there", to.add()),
                 ));
             }
             if wants_login(&err) {
@@ -407,7 +417,7 @@ async fn dial_once(
     match reply.get("error") {
         Some(e) if e["data"]["kind"] == "unsupported_generation" => Err(RpcError::new(
             "incompatible",
-            format!("hc on {target} speaks another protocol generation"),
+            format!("qc on {target} speaks another protocol generation"),
             format!("in a terminal, `{}` offers to update it", to.add()),
         )),
         Some(e) => Err(RpcError::from_json(e)),
@@ -468,9 +478,9 @@ fn run_raw(
     Ok(out)
 }
 
-/// Copies this very hc to `target` (same OS and CPU only), swaps it in at
-/// ~/.local/bin/herdr-core (adding `hc` beside it only if there is none),
-/// and restarts hc there in `session`, so terminals there keep running.
+/// Copies this very qc to `target` (same OS and CPU only), swaps it in at
+/// ~/.local/bin/qc (adding `qc` beside it only if there is none),
+/// and restarts qc there in `session`, so terminals there keep running.
 /// Returns what the installed one says it is.
 pub fn install(paths: &crate::paths::Paths, to: Reach, session: Option<&str>) -> Result<String, RpcError> {
     check_target(to)?;
@@ -484,12 +494,12 @@ pub fn install(paths: &crate::paths::Paths, to: Reach, session: Option<&str>) ->
     let windows = if probe.status.success() {
         there.starts_with("windows ")
     } else {
-        let native = run_raw(paths, to, "cmd /d /c \"echo herdr-core-windows\"", b"")?;
-        native.status.success() && last_line(&native.stdout) == "herdr-core-windows"
+        let native = run_raw(paths, to, "cmd /d /c \"echo quoterm-core-windows\"", b"")?;
+        native.status.success() && last_line(&native.stdout) == "quoterm-core-windows"
     };
     if windows {
         if to.via {
-            return Err(RpcError::new("install_failed", format!("{target} runs Windows"), "install hc there yourself"));
+            return Err(RpcError::new("install_failed", format!("{target} runs Windows"), "install qc there yourself"));
         }
         WINDOWS.lock().unwrap_or_else(|p| p.into_inner()).push(target.to_string());
         return install_windows(paths, target, session);
@@ -501,22 +511,22 @@ pub fn install(paths: &crate::paths::Paths, to: Reach, session: Option<&str>) ->
             "nothing was changed there",
         ));
     }
-    // Same OS and CPU: this very hc. Else this version's released build for it.
+    // Same OS and CPU: this very qc. Else this version's released build for it.
     let scratch = crate::releases::Scratch::new()?;
     let macos = there.starts_with("macos ");
     let bundle = !macos || run_there(paths, to, "id -u", b"")? != "0";
     let current = std::env::current_exe()
         .and_then(|path| path.canonicalize())
-        .map_err(|e| RpcError::internal(format!("cannot find this hc: {e}")))?;
-    let bin = if there == here && (bundle || !current.ends_with("Herdr Core.app/Contents/MacOS/herdr-core")) {
+        .map_err(|e| RpcError::internal(format!("cannot find this qc: {e}")))?;
+    let bin = if there == here && (bundle || bundle_root(&current).is_none()) {
         current
     } else {
         let version = env!("CARGO_PKG_VERSION");
         let not_released = |_| {
             RpcError::new(
                 "install_failed",
-                format!("{target} is {there}, and hc {version} has no release to download"),
-                "install hc there yourself",
+                format!("{target} is {there}, and qc {version} has no release to download"),
+                "install qc there yourself",
             )
         };
         let m = crate::releases::manifest(Some(version), &scratch.0).map_err(not_released)?;
@@ -524,45 +534,48 @@ pub fn install(paths: &crate::paths::Paths, to: Reach, session: Option<&str>) ->
     };
     let (exe, bundled) = install_payload(&bin, &scratch.0)?;
     let n = exe.len();
-    let session = session.map(|s| format!("HC_SESSION={s} ")).unwrap_or_default();
+    let session = session.map(|s| format!("QC_SESSION={s} ")).unwrap_or_default();
     if bundled {
+        // The bundle may still have its old name (an older updater put this build there).
         let script = format!(
             "set -e; d=$HOME/.local/bin; mkdir -p \"$d\"; t=$(mktemp -d); trap \"rm -rf \\\"$t\\\"\" EXIT; \
              head -c {n} > \"$t/core.tar\"; [ $(wc -c < \"$t/core.tar\") -eq {n} ]; \
-             tar -xf \"$t/core.tar\" -C \"$t\"; b=\"$t/Herdr Core.app/Contents/MacOS/herdr-core\"; \
-             \"$b\" --hc-install-bundle \"$b\" \"$d/herdr-core\"; \
-             {session}\"$d/herdr-core\" server restart > /dev/null; \"$d/herdr-core\" --version"
+             tar -xf \"$t/core.tar\" -C \"$t\"; for a in \"$t\"/*.app; do b=\"$a/Contents/MacOS/qc\"; done; \
+             \"$b\" --hc-install-bundle \"$b\" \"$d/qc\"; \
+             {session}\"$d/qc\" server restart > /dev/null; \"$d/qc\" --version"
         );
         return run_there(paths, to, &format!("sh -c '{script}'"), &exe);
     }
     let guard = if macos {
-        "case $(readlink \"$d/herdr-core\" || true) in */Contents/MacOS/herdr-core) \
-         echo \"a bundled remote core needs a complete bundle; run hc update on that machine\" >&2; exit 5;; esac; "
+        "case $(readlink \"$d/qc\" || readlink \"$d/herdr-core\" || true) in */Contents/MacOS/*) \
+         echo \"a bundled remote core needs a complete bundle; run qc update on that machine\" >&2; exit 5;; esac; "
     } else {
         ""
     };
     // Into a temp file beside the target, checked whole and running, then swapped.
+    // Until the old names go, herdr-core (older cores dial it) and hc become links to qc:
+    // an older core there restarts into this build by its old path.
     let script = format!(
-        "set -e; d=$HOME/.local/bin; mkdir -p $d; {guard}rm -f $d/.herdr-core.new.*; t=$d/.herdr-core.new.$$; \
+        "set -e; d=$HOME/.local/bin; mkdir -p $d; {guard}rm -f $d/.qc.new.*; t=$d/.qc.new.$$; \
          head -c {n} > $t; [ $(($(wc -c < $t))) -eq {n} ] || {{ rm -f $t; echo \"the copy arrived incomplete\" >&2; exit 3; }}; \
-         chmod 755 $t; $t --version > /dev/null || {{ rm -f $t; echo \"this hc does not run there\" >&2; exit 4; }}; \
-         mv -f $t $d/herdr-core; command -v hc > /dev/null 2>&1 || [ -e $d/hc ] || ln -s herdr-core $d/hc; \
-         {session}$d/herdr-core server restart > /dev/null; $d/herdr-core --version"
+         chmod 755 $t; $t --version > /dev/null || {{ rm -f $t; echo \"this qc does not run there\" >&2; exit 4; }}; \
+         mv -f $t $d/qc; ln -s qc $d/.qc-link.$$; mv -f $d/.qc-link.$$ $d/herdr-core; \
+         if [ \"$(readlink $d/hc || true)\" = herdr-core ]; then ln -s qc $d/.qc-link.$$; mv -f $d/.qc-link.$$ $d/hc; \
+         elif [ ! -e $d/hc ] && ! command -v hc > /dev/null 2>&1; then ln -s qc $d/hc; fi; \
+         {session}$d/qc server restart > /dev/null; $d/qc --version"
     );
     run_there(paths, to, &format!("sh -c '{script}'"), &exe)
 }
 
 fn install_payload(bin: &Path, scratch: &Path) -> Result<(Vec<u8>, bool), RpcError> {
-    let bundled = bin.ends_with("Herdr Core.app/Contents/MacOS/herdr-core");
-    let path = if bundled {
-        let root = bin.parent().unwrap().parent().unwrap().parent().unwrap();
+    let path = if let Some(root) = bundle_root(bin) {
         let archive = scratch.join("core-bundle.tar");
         let status = std::process::Command::new("tar")
             .arg("-cf")
             .arg(&archive)
             .arg("-C")
             .arg(root.parent().unwrap())
-            .arg("Herdr Core.app")
+            .arg(root.file_name().unwrap())
             .env("COPYFILE_DISABLE", "1")
             .status()
             .map_err(|e| RpcError::internal(e.to_string()))?;
@@ -574,20 +587,26 @@ fn install_payload(bin: &Path, scratch: &Path) -> Result<(Vec<u8>, bool), RpcErr
         bin.to_path_buf()
     };
     let bytes = std::fs::read(path).map_err(|e| RpcError::internal(e.to_string()))?;
-    Ok((bytes, bundled))
+    Ok((bytes, bundle_root(bin).is_some()))
+}
+
+/// The macOS bundle `bin` runs from (`<x>.app/Contents/MacOS/qc`), if any.
+fn bundle_root(bin: &Path) -> Option<&Path> {
+    let root = bin.parent().filter(|macos| macos.ends_with("Contents/MacOS"))?.parent()?.parent()?;
+    root.extension().is_some_and(|e| e == "app").then_some(root)
 }
 
 /// Windows there: this version's release zip and the installer go to its
 /// home folder, and the installer runs from them (no download there). It
-/// swaps an hc already there the planned way, so its terminals keep running.
+/// swaps a qc already there the planned way, so its terminals keep running.
 fn install_windows(paths: &crate::paths::Paths, target: &str, session: Option<&str>) -> Result<String, RpcError> {
     let scratch = crate::releases::Scratch::new()?;
     let version = env!("CARGO_PKG_VERSION");
     let m = crate::releases::manifest(Some(version), &scratch.0).map_err(|_| {
         RpcError::new(
             "install_failed",
-            format!("{target} runs Windows, and hc {version} has no release to download"),
-            "install hc there yourself",
+            format!("{target} runs Windows, and qc {version} has no release to download"),
+            "install qc there yourself",
         )
     })?;
     let zip = crate::releases::fetch(&m, "windows-x86_64", &scratch.0)?;
@@ -608,7 +627,7 @@ fn install_windows(paths: &crate::paths::Paths, target: &str, session: Option<&s
     if !out.status.success() {
         return Err(RpcError::new(
             "install_failed",
-            format!("copying hc to {target}: {}", String::from_utf8_lossy(&out.stderr).trim()),
+            format!("copying qc to {target}: {}", String::from_utf8_lossy(&out.stderr).trim()),
             "nothing was changed there",
         ));
     }
@@ -620,7 +639,7 @@ fn install_windows(paths: &crate::paths::Paths, target: &str, session: Option<&s
         &format!("powershell -NoProfile -ExecutionPolicy Bypass -File hc-install.ps1 hc-install.zip{session}"),
         b"",
     )?;
-    run_there(paths, to, &format!("{WINDOWS_HC} --version"), b"")
+    run_there(paths, to, &windows_run("--version"), b"")
 }
 
 #[cfg(test)]
@@ -671,9 +690,7 @@ mod tests {
         let line = cmd.as_std().get_args().last().unwrap().to_string_lossy().into_owned();
         assert_eq!(
             line,
-            format!(
-                "cmd /d /c \"if exist {WINDOWS_HC} ({WINDOWS_HC} connect --session s1) else (echo {NOT_HERE} 1>&2 & exit /b 127)\""
-            )
+            r#"cmd /d /c "if exist .\AppData\Local\Programs\quoterm-core\qc.exe (.\AppData\Local\Programs\quoterm-core\qc.exe connect --session s1) else if exist .\AppData\Local\Programs\herdr-core\herdr-core.exe (.\AppData\Local\Programs\herdr-core\herdr-core.exe connect --session s1) else (echo qc is not installed here 1>&2 & exit /b 127)""#
         );
     }
 }

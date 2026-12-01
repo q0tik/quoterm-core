@@ -18,7 +18,7 @@ pub(super) fn mailbox_of(core: &Core, caller: Option<&str>) -> Result<String, Rp
             format!("{} has no agent reporting status now, so it has no mailbox", t.address),
             format!(
                 "mail is for agents and the owner; to act as the owner, run it outside {} terminals \
-                 (env -u HC_TERMINAL_ID {} mail ...)",
+                 (env -u QC_TERMINAL_ID -u HC_TERMINAL_ID {} mail ...)",
                 crate::mail::CLI,
                 crate::mail::CLI
             ),

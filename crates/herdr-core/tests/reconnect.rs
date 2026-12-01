@@ -21,7 +21,7 @@ struct Fault {
 
 impl Fault {
     fn new(s: &Session, fail_handshake: bool) -> Self {
-        let dir = s.root.join("run/herdr-core");
+        let dir = s.root.join("run/quoterm-core");
         let path = std::fs::read_dir(dir)
             .unwrap()
             .flatten()
@@ -115,7 +115,7 @@ fn alive(pid: u32) -> bool {
 #[test]
 fn reconnect_completes_a_launch_whose_acknowledgement_was_lost() {
     let mut s = Session::new();
-    s.env.push(("HC_SPAWN_MS".into(), "2000".into()));
+    s.env.push(("QC_SPAWN_MS".into(), "2000".into()));
     s.json(&["run", "--bg", "sleep", "100"]);
     let fault = Fault::new(&s, false);
     s.json(&["server", "restart"]);
@@ -169,8 +169,8 @@ fn reconnect_completes_a_kept_replacement_whose_acknowledgement_was_lost() {
 #[test]
 fn explicit_stop_ends_programs_and_holder_after_a_failed_relink() {
     let mut s = Session::new();
-    s.env.push(("HC_SPAWN_MS".into(), "2000".into()));
-    s.env.push(("HC_HOLDER_GRACE_MS".into(), "60000".into()));
+    s.env.push(("QC_SPAWN_MS".into(), "2000".into()));
+    s.env.push(("QC_HOLDER_GRACE_MS".into(), "60000".into()));
     s.json(&["run", "--bg", "sleep", "100"]);
     let original = s.json(&["get", "t1"])["pid"].as_u64().unwrap() as u32;
     let holder = s.json(&["server", "status"])["holder"]["pid"].as_u64().unwrap() as u32;

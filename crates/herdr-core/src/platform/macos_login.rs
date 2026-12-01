@@ -1,9 +1,9 @@
 //! A LaunchAgent that starts this session's core when the user logs in, so
 //! bots' routines run after a reboot with Quoterm closed. It runs
-//! `hc connect` with nothing to say: the app's own way in, which starts a
+//! `qc connect` with nothing to say: the app's own way in, which starts a
 //! core with the login's environment (never the installing shell's) only if
 //! none answers, and leaves a running one alone. Installed and removed only
-//! by `hc routines login on|off`; the core never installs it itself.
+//! by `qc routines login on|off`; the core never installs it itself.
 
 use crate::paths::Paths;
 use crate::rpc::RpcError;
@@ -11,13 +11,13 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The label convention of `macos_launchd.rs` (`dev.herdr.core.`). It ends
+/// The label convention of `macos_launchd.rs` (`tech.quot.core.`). It ends
 /// in a word, never a number, so that file's stale-job sweep leaves it alone.
-const PREFIX: &str = "dev.herdr.core.";
+const PREFIX: &str = "tech.quot.core.";
 const LAUNCHCTL: &str = "/bin/launchctl";
 /// Variables that pick the session and its folders: the agent's core must be the installer's.
 const SESSION: &[&str] =
-    &["HC_SESSION", "HC_SOCKET", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"];
+    &["QC_SESSION", "QC_SOCKET", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"];
 
 fn label(paths: &Paths) -> String {
     let session = paths.state.file_name().and_then(|s| s.to_str()).unwrap_or("default");
@@ -63,11 +63,12 @@ pub(super) fn agent(paths: &Paths, set: Option<bool>, dry_run: bool) -> Result<V
     let file = plist_path(&label)?;
     let domain = format!("gui/{}", unsafe { libc::getuid() });
     let service = format!("{domain}/{label}");
-    let exe = std::env::current_exe().map_err(|e| RpcError::internal(format!("where is hc: {e}")))?;
+    let exe = std::env::current_exe().map_err(|e| RpcError::internal(format!("where is qc: {e}")))?;
+    let exe = super::core_executable(&exe);
     let program = vec![exe.display().to_string(), "connect".to_string()];
     let env: Vec<(String, String)> = SESSION
         .iter()
-        .filter_map(|k| Some((k.to_string(), std::env::var(k).ok().filter(|v| !v.is_empty())?)))
+        .filter_map(|k| Some((k.to_string(), crate::legacy::var(k).filter(|v| !v.is_empty())?)))
         .collect();
     let contents = plist(&label, &program, &env, &paths.state.join("login.log"));
     let commands: Vec<String> = match set {
@@ -111,6 +112,23 @@ pub(super) fn agent(paths: &Paths, set: Option<bool>, dry_run: bool) -> Result<V
     Ok(out)
 }
 
+/// An agent an older release installed under the old label is replaced by
+/// ours (same session, this build), then booted out and removed: one agent,
+/// never two cores' worth of starts.
+pub(super) fn finish_rename(paths: &Paths) {
+    let old = label(paths).replacen(PREFIX, crate::legacy::OLD_LABEL, 1);
+    let Ok(file) = plist_path(&old) else { return };
+    if !file.is_file() {
+        return;
+    }
+    if let Err(error) = agent(paths, Some(true), false) {
+        eprintln!("qc: cannot replace the login agent {old}: {}", error.message);
+        return;
+    }
+    let _ = launchctl(&["bootout", &format!("gui/{}/{old}", unsafe { libc::getuid() })]);
+    let _ = std::fs::remove_file(&file);
+}
+
 fn launchctl(args: &[&str]) -> Result<String, RpcError> {
     let out = Command::new(LAUNCHCTL)
         .args(args)
@@ -127,13 +145,13 @@ fn launchctl(args: &[&str]) -> Result<String, RpcError> {
 mod tests {
     #[test]
     fn the_agent_runs_connect_at_login_in_the_installers_session_only() {
-        let env = [("HC_SESSION".to_string(), "a&b".to_string())];
-        let program = ["/Apps/Herdr Core.app/Contents/MacOS/herdr-core".to_string(), "connect".to_string()];
-        let p = super::plist("dev.herdr.core.a&b.login", &program, &env, std::path::Path::new("/s/login.log"));
+        let env = [("QC_SESSION".to_string(), "a&b".to_string())];
+        let program = ["/Apps/Quoterm Core.app/Contents/MacOS/qc".to_string(), "connect".to_string()];
+        let p = super::plist("tech.quot.core.a&b.login", &program, &env, std::path::Path::new("/s/login.log"));
         for part in [
-            "<key>Label</key><string>dev.herdr.core.a&amp;b.login</string>",
-            "<array><string>/Apps/Herdr Core.app/Contents/MacOS/herdr-core</string><string>connect</string></array>",
-            "<key>EnvironmentVariables</key><dict><key>HC_SESSION</key><string>a&amp;b</string></dict>",
+            "<key>Label</key><string>tech.quot.core.a&amp;b.login</string>",
+            "<array><string>/Apps/Quoterm Core.app/Contents/MacOS/qc</string><string>connect</string></array>",
+            "<key>EnvironmentVariables</key><dict><key>QC_SESSION</key><string>a&amp;b</string></dict>",
             "<key>RunAtLoad</key><true/><key>KeepAlive</key><false/>",
             "<key>StandardInPath</key><string>/dev/null</string>",
         ] {

@@ -38,7 +38,7 @@ fn independent(s: &Session, pid: i64) -> bool {
     if coalition(pid) != coalition(std::process::id() as i64) {
         return true;
     }
-    let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(s.root.join("state/quoterm-core/test/core.log")).unwrap_or_default();
     if log.contains("launchctl bootstrap")
         && ["Operation not permitted", "Not privileged", "Permission denied"].iter().any(|error| log.contains(error))
     {
@@ -74,17 +74,17 @@ fn launchd_core_and_program_survive_the_launcher_and_leave_no_job() {
     if !independent(&s, core) {
         return;
     }
-    let meta = std::fs::metadata(s.root.join("state/herdr-core/test/core.log")).unwrap();
+    let meta = std::fs::metadata(s.root.join("state/quoterm-core/test/core.log")).unwrap();
     assert_eq!(meta.uid(), unsafe { libc::getuid() }, "first log belongs to the caller");
     let jobs = Command::new("/bin/launchctl").arg("list").output().unwrap();
     assert!(
-        !String::from_utf8_lossy(&jobs.stdout).contains(&format!("dev.herdr.core.{launcher}.")),
+        !String::from_utf8_lossy(&jobs.stdout).contains(&format!("tech.quot.core.{launcher}.")),
         "one-shot job removed"
     );
 
     let id = run(
         &s,
-        &["sh", "-c", "printf '%s %s %s\\n' $$ \"${HC_LAUNCHD_DETACH-unset}\" \"$XPC_SERVICE_NAME\"; exec sleep 300"],
+        &["sh", "-c", "printf '%s %s %s\\n' $$ \"${QC_LAUNCHD_DETACH-unset}\" \"$XPC_SERVICE_NAME\"; exec sleep 300"],
     );
     let mut line = String::new();
     wait_until("program output", || {
@@ -116,7 +116,7 @@ fn launchd_core_registers_the_host_shutdown_watch() {
     if !independent(&s, core) {
         return;
     }
-    let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap();
+    let log = std::fs::read_to_string(s.root.join("state/quoterm-core/test/core.log")).unwrap();
     assert!(!log.contains("cannot watch host shutdown"), "{log}");
 }
 
@@ -128,7 +128,7 @@ fn a_direct_serve_from_an_old_launcher_relaunches_before_taking_the_lock() {
     let s = Session::new();
     // An old binary may have passed an earlier fallback marker on. It is
     // scoped to its original launcher, not permission to skip future escapes.
-    let mut launcher = s.cmd().env("HC_LAUNCHD_DIRECT", "0").arg("serve").spawn().unwrap();
+    let mut launcher = s.cmd().env("QC_LAUNCHD_DIRECT", "0").arg("serve").spawn().unwrap();
     wait_until("core listening", || s.connect_ok());
     let pid = s.json(&["server", "status"])["pid"].as_i64().unwrap();
     if !independent(&s, pid) {
@@ -149,7 +149,7 @@ fn launchd_preserves_environment_bytes_and_hard_file_limit_without_its_own_varia
     let mut cmd = s.cmd();
     cmd.args(["server", "start"])
         .env("LESS_TERMCAP_md", "\x1b[1m\r")
-        .env("HC_TEST_NONUTF8", OsString::from_vec(vec![0xff]));
+        .env("QC_TEST_NONUTF8", OsString::from_vec(vec![0xff]));
     let limit = libc::rlimit { rlim_cur: 512, rlim_max: 1024 };
     unsafe {
         cmd.pre_exec(move || {
@@ -165,7 +165,7 @@ fn launchd_preserves_environment_bytes_and_hard_file_limit_without_its_own_varia
     if !independent(&s, status["pid"].as_i64().unwrap()) {
         return;
     }
-    let out = s.hc(&["exec", "sh", "-c", "ulimit -Sn; ulimit -Hn; printf '%s' \"$LESS_TERMCAP_md\"; printf '\\n%s %s %s' \"${HC_LAUNCHD_DETACH-unset}\" \"${HC_LAUNCHD_DIRECT-unset}\" \"$XPC_SERVICE_NAME\""]);
+    let out = s.hc(&["exec", "sh", "-c", "ulimit -Sn; ulimit -Hn; printf '%s' \"$LESS_TERMCAP_md\"; printf '\\n%s %s %s' \"${QC_LAUNCHD_DETACH-unset}\" \"${QC_LAUNCHD_DIRECT-unset}\" \"$XPC_SERVICE_NAME\""]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(out.stdout, b"1024\n1024\n\x1b[1m\r\nunset unset 0");
 }
@@ -275,7 +275,7 @@ fn ssh_starts_directly_without_an_app_lifetime_warning() {
     s.env.push(("SSH_CONNECTION".into(), "test".into()));
     let pid = s.json(&["server", "status"])["pid"].as_i64().unwrap();
     assert_eq!(coalition(pid), coalition(std::process::id() as i64));
-    let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap();
+    let log = std::fs::read_to_string(s.root.join("state/quoterm-core/test/core.log")).unwrap();
     assert!(!log.contains("launchd startup failed"), "{log}");
 }
 
@@ -288,7 +288,7 @@ fn launchd_failure_logs_once_and_preserves_direct_start() {
     assert!(out.status.success(), "{out:?}");
     let status: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(coalition(status["pid"].as_i64().unwrap()), coalition(std::process::id() as i64));
-    let log = std::fs::read_to_string(s.root.join("state/herdr-core/test/core.log")).unwrap();
+    let log = std::fs::read_to_string(s.root.join("state/quoterm-core/test/core.log")).unwrap();
     assert_eq!(log.matches("launchd startup failed; starting directly").count(), 1, "{log}");
     assert!(log.contains("XML control character"), "{log}");
 }
@@ -298,8 +298,8 @@ fn an_old_core_hands_over_to_an_independent_fixed_core() {
     if !gui() {
         return;
     }
-    let Some(old) = std::env::var_os("HC_OLD_BIN") else {
-        eprintln!("skipping: no HC_OLD_BIN");
+    let Some(old) = std::env::var_os("QC_OLD_BIN") else {
+        eprintln!("skipping: no QC_OLD_BIN");
         return;
     };
     let mut s = Session::new();
@@ -311,7 +311,7 @@ fn an_old_core_hands_over_to_an_independent_fixed_core() {
     let old_pid = s.json(&["server", "status"])["pid"].as_i64().unwrap();
     // The updater AND the serving core here are still the installed baseline.
     // The old CLI remembers this install path, replaces itself, then starts
-    // the new `serve` directly, exactly as Herdr.app's hc update does.
+    // the new `serve` directly, exactly as Herdr.app's qc update does.
     let out = s.hc(&["update", "--from", BIN]);
     assert!(out.status.success(), "{out:?}");
     wait_until("replacement core", || s.connect_ok() && s.json(&["server", "status"])["pid"].as_i64() != Some(old_pid));

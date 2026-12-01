@@ -5,13 +5,13 @@ Run `just docs` to refresh it and `just docs-check` to check it.
 
 [Start here](../README.md) for a short tour.
 
-## hc
+## qc
 
 ```text
-hc - run programs and coding agents in terminals that stay alive
+qc - run programs and coding agents in terminals that stay alive (Quoterm Core)
 
-Usage: hc <command> [options]
-       hc               pick a terminal and attach (new… on top)
+Usage: qc <command> [options]
+       qc               pick a terminal and attach (new… on top)
 
 Terminals
   run <cmd|template> [task]   run it and wait like a shell (--bg: don't wait)
@@ -37,7 +37,7 @@ Talk to programs
                               conversation (--skill: Mail)
   item add|ls|show|ask|answer|done|...
                               work cards for the owner, questions it answers
-                              (hc item --help)
+                              (qc item --help)
   bots [show|wake|restart]    bots: a folder, a conversation per piece of work
   routines [run|login]        bots' routines on a schedule; login on: start the
                               core at login so they run with the app closed
@@ -58,35 +58,36 @@ More
   update [--version X|--from <file>]   latest release, at least X, or a build
   machine add|ls|login|update|rename|rm   other machines, over ssh or a command
                               (--via 'fly ssh console -a x --pty=false -C')
-  connect                     the API over stdin/stdout (ssh box hc connect)
+  connect                     the API over stdin/stdout (ssh box qc connect)
   schema                      the API as JSON Schema, for app builders
 
 <t> is an address like t7 or t1b, or a name. In a terminal, attach, read, get,
 kill, rm, wait and interrupt pick one when it's left out.
 Options: --json (default when piped; run and read print text), -V --version,
---licenses (what hc includes, and their licenses).
-Per command: hc <command> --help
-Settings: ~/.config/herdr-core/config.toml. notes = false: hc types nothing
-on its own (no notes to parent agents, no <hc> tags on messages).
+--licenses (what qc includes, and their licenses).
+Per command: qc <command> --help
+Settings: ~/.config/quoterm-core/config.toml. notes = false: qc types nothing
+on its own (no notes to parent agents, no <qc> tags on messages).
+qc was hc: until 2026-12-31 hc and HC_* variables still work.
 shell = ["nu"] overrides the shell for new terminals and keep recovery.
 draft_wait = 60: seconds a draft holds sends and notes after your last key;
 0 keeps only the quiet pause. Changes apply to the next delivery.
 
 Examples
-  hc run --on vps "cd app && npm test"     like ssh, in a terminal that stays
-  hc run --bg claude                       Claude Code in a new terminal
-  hc attach t3                             take it over
-  hc run reviewer "review src/x.rs"        a template with a task
+  qc run --on vps "cd app && npm test"     like ssh, in a terminal that stays
+  qc run --bg claude                       Claude Code in a new terminal
+  qc attach t3                             take it over
+  qc run reviewer "review src/x.rs"        a template with a task
 
-Agent? Run: hc --skill
+Agent? Run: qc --skill
 ```
 
-## hc attach
+## qc attach
 
 ```text
 Put this terminal on a core terminal (detach: ctrl+\)
 
-Usage: hc attach [OPTIONS] [TERMINAL]
+Usage: qc attach [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
@@ -98,12 +99,12 @@ Options:
   -h, --help               Print help
 ```
 
-## hc bots
+## qc bots
 
 ```text
 Bots: named agents with a folder, a conversation per piece of work, and routines
 
-Usage: hc bots [OPTIONS] [COMMAND]
+Usage: qc bots [OPTIONS] [COMMAND]
 
 Commands:
   show     One bot, with its conversations and routines
@@ -116,12 +117,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc bots restart
+## qc bots restart
 
 ```text
 Start a conversation over (bot, thread); on direct, a new direct conversation, the old one archived
 
-Usage: hc bots restart [OPTIONS] <BOT> <THREAD>
+Usage: qc bots restart [OPTIONS] <BOT> <THREAD>
 
 Arguments:
   <BOT>     The bot's id
@@ -132,12 +133,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc bots show
+## qc bots show
 
 ```text
 One bot, with its conversations and routines
 
-Usage: hc bots show [OPTIONS] <BOT>
+Usage: qc bots show [OPTIONS] <BOT>
 
 Arguments:
   <BOT>  The bot's id (its folder under bots/)
@@ -147,12 +148,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc bots wake
+## qc bots wake
 
 ```text
 Wake a conversation now (bot, thread): its terminal starts if it has none
 
-Usage: hc bots wake [OPTIONS] <BOT> <THREAD>
+Usage: qc bots wake [OPTIONS] <BOT> <THREAD>
 
 Arguments:
   <BOT>     The bot's id
@@ -163,25 +164,25 @@ Options:
   -h, --help  Print help
 ```
 
-## hc connect
+## qc connect
 
 ```text
-Speak the protocol over stdin/stdout (`ssh box hc connect`)
+Speak the protocol over stdin/stdout (`ssh box qc connect`)
 
-Usage: hc connect [OPTIONS]
+Usage: qc connect [OPTIONS]
 
 Options:
       --json               JSON output even in a terminal
-      --session <SESSION>  The hc session to reach, like HC_SESSION (one command that reads the same in sh, cmd and PowerShell)
+      --session <SESSION>  The qc session to reach, like QC_SESSION (one command that reads the same in sh, cmd and PowerShell)
   -h, --help               Print help
 ```
 
-## hc events
+## qc events
 
 ```text
 Follow fact changes as they happen (one JSON line each when piped)
 
-Usage: hc events [OPTIONS]
+Usage: qc events [OPTIONS]
 
 Options:
       --json                       JSON output even in a terminal
@@ -192,32 +193,32 @@ Options:
   -h, --help                       Print help
 ```
 
-## hc exec
+## qc exec
 
 ```text
 Run one program without a terminal, here or on a machine: exactly what it wrote, and its exit code
 
-Usage: hc exec [OPTIONS] <ARGV>...
+Usage: qc exec [OPTIONS] <ARGV>...
 
 Arguments:
   <ARGV>...  Program and arguments, run as given (no shell)
 
 Options:
       --json               JSON output even in a terminal
-      --on <MACHINE>       Run it on another machine (see `hc machine ls`)
-      --cwd <CWD>          Working directory (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>       Run it on another machine (see `qc machine ls`)
+      --cwd <CWD>          Working directory (default: where qc runs; through the API, the core's; with --on, that machine's home)
       --env <K=V>          Set on top of the core's environment, key=value (repeatable)
       --timeout <TIMEOUT>  Seconds before it and everything it started are ended (default 60, at most 600)
-  -i, --stdin              Feed what is piped into hc to its stdin
+  -i, --stdin              Feed what is piped into qc to its stdin
   -h, --help               Print help
 ```
 
-## hc file
+## qc file
 
 ```text
 Read, write or edit a file here or on a machine: an agent's hands there
 
-Usage: hc file [OPTIONS] <COMMAND>
+Usage: qc file [OPTIONS] <COMMAND>
 
 Commands:
   read   Print a text file, or lines of it (--offset, --limit)
@@ -230,67 +231,67 @@ Options:
   -h, --help  Print help
 ```
 
-## hc file edit
+## qc file edit
 
 ```text
 Replace exact text found once (--old X --new Y, repeatable); all or none
 
-Usage: hc file edit [OPTIONS] --old <OLD> --new <NEW> <PATH>
+Usage: qc file edit [OPTIONS] --old <OLD> --new <NEW> <PATH>
 
 Arguments:
   <PATH>  The file: absolute, or from `cwd`
 
 Options:
       --json          JSON output even in a terminal
-      --on <MACHINE>  On another machine (see `hc machine ls`)
-      --cwd <CWD>     Where a relative path starts (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>  On another machine (see `qc machine ls`)
+      --cwd <CWD>     Where a relative path starts (default: where qc runs; through the API, the core's; with --on, that machine's home)
       --old <OLD>     Exact text found once in the file (repeatable, paired with --new in order)
       --new <NEW>     What replaces it
   -h, --help          Print help
 ```
 
-## hc file read
+## qc file read
 
 ```text
 Print a text file, or lines of it (--offset, --limit)
 
-Usage: hc file read [OPTIONS] <PATH>
+Usage: qc file read [OPTIONS] <PATH>
 
 Arguments:
   <PATH>  The file: absolute, or from `cwd`
 
 Options:
       --json             JSON output even in a terminal
-      --on <MACHINE>     On another machine (see `hc machine ls`)
-      --cwd <CWD>        Where a relative path starts (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>     On another machine (see `qc machine ls`)
+      --cwd <CWD>        Where a relative path starts (default: where qc runs; through the API, the core's; with --on, that machine's home)
       --offset <OFFSET>  The first line to give, from 1
       --limit <LIMIT>    At most this many lines (default: all, up to 8 MB)
   -h, --help             Print help
 ```
 
-## hc file write
+## qc file write
 
 ```text
 Write what is piped in as the file, making missing folders
 
-Usage: hc file write [OPTIONS] <PATH>
+Usage: qc file write [OPTIONS] <PATH>
 
 Arguments:
   <PATH>  The file: absolute, or from `cwd`
 
 Options:
       --json          JSON output even in a terminal
-      --on <MACHINE>  On another machine (see `hc machine ls`)
-      --cwd <CWD>     Where a relative path starts (default: where hc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>  On another machine (see `qc machine ls`)
+      --cwd <CWD>     Where a relative path starts (default: where qc runs; through the API, the core's; with --on, that machine's home)
   -h, --help          Print help
 ```
 
-## hc get
+## qc get
 
 ```text
 Show one terminal
 
-Usage: hc get [OPTIONS] [TERMINAL]
+Usage: qc get [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
@@ -300,12 +301,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc interrupt
+## qc interrupt
 
 ```text
 Press the stop key and report what happened
 
-Usage: hc interrupt [OPTIONS] [TERMINAL]
+Usage: qc interrupt [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
@@ -316,12 +317,12 @@ Options:
   -h, --help               Print help
 ```
 
-## hc item
+## qc item
 
 ```text
 Items: work cards for the owner, with questions the owner answers: add, ls, show, ask, done...
 
-Usage: hc item [OPTIONS] <COMMAND>
+Usage: qc item [OPTIONS] <COMMAND>
 
 Commands:
   add      Add an item for work the owner should see (the owner: only for a bot, --bot ID)
@@ -342,24 +343,24 @@ Options:
 
 An item is a card of your work for the owner: a title, what "done" means, a
 status, a feed of what happened, questions with choices, and links. The core
-keeps it (`hc item ...`, kept on disk before each command returns). The owner
+keeps it (`qc item ...`, kept on disk before each command returns). The owner
 sees items in their window and answers your questions there; each answer
 comes back to you as mail, in this terminal.
 
 Add one when the owner should see the work, or before you ask them anything:
 
 ```sh
-hc item add --title "Release 1.4" --done-means "v1.4 tagged, CI green" --status in-progress
-hc item comment i12 --text "Report in report.md"     # or --text-file report.md
-hc item ask i12 --comment "Reviewer is out until Monday." \
+qc item add --title "Release 1.4" --done-means "v1.4 tagged, CI green" --status in-progress
+qc item comment i12 --text "Report in report.md"     # or --text-file report.md
+qc item ask i12 --comment "Reviewer is out until Monday." \
   --ask "Merge without the review?" --option "Merge now" --option "Wait | reviewer back Monday" --recommended 2
-hc item set i12 --status waiting --note "CI on macOS"
-hc item link i12 https://github.com/o/r/pull/7 "PR #7"
-hc item done i12 --note "v1.4 tagged"                # or: hc item cancel i12 --reason "..."
+qc item set i12 --status waiting --note "CI on macOS"
+qc item link i12 https://github.com/o/r/pull/7 "PR #7"
+qc item done i12 --note "v1.4 tagged"                # or: qc item cancel i12 --reason "..."
 ```
 
-- Ask the owner with `hc item ask`, never as text on your screen and never by
-  `hc mail send owner`. Each `--option` and `--recommended` belongs to the
+- Ask the owner with `qc item ask`, never as text on your screen and never by
+  `qc mail send owner`. Each `--option` and `--recommended` belongs to the
   `--ask` before it; up to 5 questions, 8 options each; a question without
   options takes a text answer. Earlier open questions stay open unless
   `--replace`.
@@ -369,44 +370,44 @@ hc item done i12 --note "v1.4 tagged"                # or: hc item cancel i12 --
   and you reopen it with `--status in-progress`.
 - Every text flag has a `-file` twin (`--text-file F`, `-` for stdin).
 - `--expected-version N` (the version you read) writes only if nothing changed
-  meanwhile; else `conflict` (exit 12): read `hc item show i12 --after e45`
+  meanwhile; else `conflict` (exit 12): read `qc item show i12 --after e45`
   and decide again.
 - You write only your own items (`not_yours`); you read anyone's
-  (`hc item ls --everyone`, `--agent t7`, `hc item show i12`).
+  (`qc item ls --everyone`, `--agent t7`, `qc item show i12`).
 
 ## When the owner answers
 
 ```text
-<hc mail="m57" from="owner" thread="th9" item="i12" show="hc item show i12" ack="hc mail ack m57">i12 "Release 1.4": the owner answered.
+<qc mail="m57" from="owner" thread="th9" item="i12" show="qc item show i12" ack="qc mail ack m57">i12 "Release 1.4": the owner answered.
 q1 Merge without the review? → 2. Wait
-Status: in-progress, version 6. Nothing else is open.</hc>
+Status: in-progress, version 6. Nothing else is open.</qc>
 ```
 
 Read the item (`show`), act on it, then run the `ack` command: only that marks
 it read. Until then a restart types it into your next program again
-(`again="2"`). `hc mail reply` does not take an item's mail: comment in the
+(`again="2"`). `qc mail reply` does not take an item's mail: comment in the
 item instead. The owner's comments, and their done or cancel, come the same
 way.
 
-After you start, and after mail tagged `again`: `hc item ls` shows your open
+After you start, and after mail tagged `again`: `qc item ls` shows your open
 items and their questions.
 
 ## For the owner
 
-Outside every terminal you are the owner: `hc item ls` shows everyone's,
-`hc item answer i12 --question q1 --pick 2` (or `--text "..."`, or both;
-repeat `--question` to answer several in one message), `hc item comment`,
+Outside every terminal you are the owner: `qc item ls` shows everyone's,
+`qc item answer i12 --question q1 --pick 2` (or `--text "..."`, or both;
+repeat `--question` to answer several in one message), `qc item comment`,
 `done` and `cancel` reach the agent as mail. An agent whose terminal is gone
 takes no answer (`finished`, exit 11): cancel the item or mark it done. For a
-bot, the owner adds the item: `hc item add --bot cto --title "..."`.
+bot, the owner adds the item: `qc item add --bot cto --title "..."`.
 ```
 
-## hc item add
+## qc item add
 
 ```text
 Add an item for work the owner should see (the owner: only for a bot, --bot ID)
 
-Usage: hc item add [OPTIONS] --title <TITLE>
+Usage: qc item add [OPTIONS] --title <TITLE>
 
 Options:
       --json                       JSON output even in a terminal
@@ -422,12 +423,12 @@ Options:
   -h, --help                       Print help
 ```
 
-## hc item answer
+## qc item answer
 
 ```text
 The owner answers: --question q1 --pick 2, or --text "...", repeatable
 
-Usage: hc item answer [OPTIONS] --question <QN> <ID>
+Usage: qc item answer [OPTIONS] --question <QN> <ID>
 
 Arguments:
   <ID>  
@@ -442,12 +443,12 @@ Options:
   -h, --help                  Print help
 ```
 
-## hc item ask
+## qc item ask
 
 ```text
 Ask the owner: --ask Q --option A --option "B | why" --recommended 2, repeatable
 
-Usage: hc item ask [OPTIONS] --ask <QUESTION> <ID>
+Usage: qc item ask [OPTIONS] --ask <QUESTION> <ID>
 
 Arguments:
   <ID>  
@@ -465,16 +466,16 @@ Options:
 
 Notes:
   Ask the owner here, never as text on screen or by mail: each --option and --recommended
-  belongs to the --ask before it. The answer comes back as mail (<hc mail=... item=...>):
-  read it with hc item show, act, then hc mail ack it.
+  belongs to the --ask before it. The answer comes back as mail (<qc mail=... item=...>):
+  read it with qc item show, act, then qc mail ack it.
 ```
 
-## hc item cancel
+## qc item cancel
 
 ```text
 Close an item as cancelled, with a --reason
 
-Usage: hc item cancel [OPTIONS] <ID>
+Usage: qc item cancel [OPTIONS] <ID>
 
 Arguments:
   <ID>  
@@ -487,12 +488,12 @@ Options:
   -h, --help                  Print help
 ```
 
-## hc item comment
+## qc item comment
 
 ```text
 Comment on an item (the owner's comment goes to its agent as mail)
 
-Usage: hc item comment [OPTIONS] <ID>
+Usage: qc item comment [OPTIONS] <ID>
 
 Arguments:
   <ID>  
@@ -505,12 +506,12 @@ Options:
   -h, --help                  Print help
 ```
 
-## hc item done
+## qc item done
 
 ```text
 Close an item as done, with an optional --note
 
-Usage: hc item done [OPTIONS] <ID>
+Usage: qc item done [OPTIONS] <ID>
 
 Arguments:
   <ID>  
@@ -523,12 +524,12 @@ Options:
   -h, --help                  Print help
 ```
 
-## hc item link
+## qc item link
 
 ```text
 Link a URL or a line of text (PR #7, a path) to your item; --remove takes it off
 
-Usage: hc item link [OPTIONS] <ID> <REF>...
+Usage: qc item link [OPTIONS] <ID> <REF>...
 
 Arguments:
   <ID>      
@@ -541,12 +542,12 @@ Options:
   -h, --help                  Print help
 ```
 
-## hc item ls
+## qc item ls
 
 ```text
 Items: yours (the owner's: all), needs-you first; --everyone, --agent t7|bot:cto, --all
 
-Usage: hc item ls [OPTIONS]
+Usage: qc item ls [OPTIONS]
 
 Options:
       --agent <AGENT>    Whose: a terminal (`t7`, a name), a bot's conversation (`bot:cto#th13`) or every one of a bot (`bot:cto`)
@@ -559,12 +560,12 @@ Options:
   -h, --help             Print help
 ```
 
-## hc item set
+## qc item set
 
 ```text
 Change your item: fields, status, a comment with it; reopen a closed one
 
-Usage: hc item set [OPTIONS] <ID>
+Usage: qc item set [OPTIONS] <ID>
 
 Arguments:
   <ID>  
@@ -592,12 +593,12 @@ Notes:
   Pass --expected-version (the version you read) to write only if nothing changed meanwhile.
 ```
 
-## hc item show
+## qc item show
 
 ```text
 One item with its feed, its questions and the state of each mail it sent
 
-Usage: hc item show [OPTIONS] <ID>
+Usage: qc item show [OPTIONS] <ID>
 
 Arguments:
   <ID>  The item (`i12` or `12`)
@@ -608,12 +609,12 @@ Options:
   -h, --help           Print help
 ```
 
-## hc keep
+## qc keep
 
 ```text
 Keep a live terminal after loss (--off disables)
 
-Usage: hc keep [OPTIONS] <TERMINAL>
+Usage: qc keep [OPTIONS] <TERMINAL>
 
 Arguments:
   <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
@@ -624,12 +625,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc keys
+## qc keys
 
 ```text
 Press named keys (enter, esc, up, ctrl+c, alt+x, f5, a...)
 
-Usage: hc keys [OPTIONS] <TERMINAL> <KEYS>...
+Usage: qc keys [OPTIONS] <TERMINAL> <KEYS>...
 
 Arguments:
   <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
@@ -640,12 +641,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc kill
+## qc kill
 
 ```text
 End a terminal's program (hangup, then escalate)
 
-Usage: hc kill [OPTIONS] [TERMINAL]
+Usage: qc kill [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
@@ -655,12 +656,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc label
+## qc label
 
 ```text
 Set labels (key=value; key= removes)
 
-Usage: hc label [OPTIONS] <TERMINAL> <K=V>...
+Usage: qc label [OPTIONS] <TERMINAL> <K=V>...
 
 Arguments:
   <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
@@ -671,12 +672,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc ls
+## qc ls
 
 ```text
 List live terminals
 
-Usage: hc ls [OPTIONS]
+Usage: qc ls [OPTIONS]
 
 Options:
       --all          Include finished terminals
@@ -686,18 +687,18 @@ Options:
   -h, --help         Print help
 ```
 
-## hc machine
+## qc machine
 
 ```text
 Other machines, reached over ssh
 
-Usage: hc machine [OPTIONS] <COMMAND>
+Usage: qc machine [OPTIONS] <COMMAND>
 
 Commands:
-  add     Add a machine you reach with ssh: hc machine add vps
+  add     Add a machine you reach with ssh: qc machine add vps
   ls      List the machines added here
   login   Log in again (a password or code) after the machine says it needs one. On Windows: reconnect once its SSH keys work
-  update  Copy this hc there and restart hc there (its terminals keep running)
+  update  Copy this qc there and restart qc there (its terminals keep running)
   rename  Give a machine a new name here
   rm      Forget a machine (its terminals keep running there)
   help    Print this message or the help of the given subcommand(s)
@@ -707,12 +708,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc machine add
+## qc machine add
 
 ```text
-Add a machine you reach with ssh: hc machine add vps
+Add a machine you reach with ssh: qc machine add vps
 
-Usage: hc machine add [OPTIONS] [TARGET]
+Usage: qc machine add [OPTIONS] [TARGET]
 
 Arguments:
   [TARGET]  How ssh reaches it: `vps`, `can@10.0.0.7`, `can@10.0.0.7:2222`, a Host from ~/.ssh/config
@@ -720,19 +721,19 @@ Arguments:
 Options:
       --json               JSON output even in a terminal
       --via <COMMAND>      Reach it with this command instead of ssh: it is given a shell line to run there as its last argument, like ssh (`ssh -p 2222 -i key user@ip`, `fly ssh console -a app --pty=false -C`). It must pass bytes both ways untouched and ask nothing. Needs --name. On Windows, a program and its arguments (CommandLineToArgvW split, no shell), with the remote line appended as one argument, no console window; Unix stays an sh line. WSL: --via 'wsl.exe -d Ubuntu -e sh -c' --name wsl
-      --temp               Mark it short-lived (a sandbox for a task), so clients can show it apart from machines that stay. hc treats it like any other; remove it with `hc machine rm`
-      --install            Copy this hc there when it has none or one too old, without asking (for scripts; in a terminal you are asked)
+      --temp               Mark it short-lived (a sandbox for a task), so clients can show it apart from machines that stay. qc treats it like any other; remove it with `qc machine rm`
+      --install            Copy this qc there when it has none or one too old, without asking (for scripts; in a terminal you are asked)
       --name <NAME>        What to call it here (default: the target's host)
-      --session <SESSION>  The hc session on that machine (default: its default)
+      --session <SESSION>  The qc session on that machine (default: its default)
   -h, --help               Print help
 ```
 
-## hc machine login
+## qc machine login
 
 ```text
 Log in again (a password or code) after the machine says it needs one. On Windows: reconnect once its SSH keys work
 
-Usage: hc machine login [OPTIONS] <MACHINE>
+Usage: qc machine login [OPTIONS] <MACHINE>
 
 Arguments:
   <MACHINE>  The machine's name
@@ -742,24 +743,24 @@ Options:
   -h, --help  Print help
 ```
 
-## hc machine ls
+## qc machine ls
 
 ```text
 List the machines added here
 
-Usage: hc machine ls [OPTIONS]
+Usage: qc machine ls [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc machine rename
+## qc machine rename
 
 ```text
 Give a machine a new name here
 
-Usage: hc machine rename [OPTIONS] <MACHINE> <NEW_NAME>
+Usage: qc machine rename [OPTIONS] <MACHINE> <NEW_NAME>
 
 Arguments:
   <MACHINE>   The machine's name now
@@ -770,12 +771,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc machine rm
+## qc machine rm
 
 ```text
 Forget a machine (its terminals keep running there)
 
-Usage: hc machine rm [OPTIONS] <MACHINE>
+Usage: qc machine rm [OPTIONS] <MACHINE>
 
 Arguments:
   <MACHINE>  The machine's name
@@ -785,12 +786,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc machine update
+## qc machine update
 
 ```text
-Copy this hc there and restart hc there (its terminals keep running)
+Copy this qc there and restart qc there (its terminals keep running)
 
-Usage: hc machine update [OPTIONS] <MACHINE>
+Usage: qc machine update [OPTIONS] <MACHINE>
 
 Arguments:
   <MACHINE>  The machine's name
@@ -800,12 +801,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc mail
+## qc mail
 
 ```text
 Messages between agents and the owner, kept until read: send, reply, ack, ls, label
 
-Usage: hc mail [OPTIONS] <COMMAND>
+Usage: qc mail [OPTIONS] <COMMAND>
 
 Commands:
   send    Send a message to an agent (t7, a name) or `owner`; --in m42 joins its conversation (and reads your own m42)
@@ -827,30 +828,30 @@ Bots' conversations:
   and wakes it. In that terminal you are the conversation: your mail is from
   bot:cto#th12, and mail you send without --in stays in its thread. Mail to a
   terminal that leads or once led a conversation goes to the conversation.
-  hc mail ls --conversation bot:cto#th12 lists its thread and mail to or from it.
+  qc mail ls --conversation bot:cto#th12 lists its thread and mail to or from it.
 
 Refused, nothing kept (exit 1; an unknown bot is not_found, exit 3):
   no_conversation    bot:cto alone is only the owner's way into its direct
-                     conversation: answer in one (hc mail reply), ask in a new
-                     one (hc mail send bot:cto "..." --new), or hc item add
+                     conversation: answer in one (qc mail reply), ask in a new
+                     one (qc mail send bot:cto "..." --new), or qc item add
   direct_owner_only  direct is the owner's and its bot's alone: a worker started
-                     from it reports on screen or with hc send; the bot writes to
+                     from it reports on screen or with qc send; the bot writes to
                      others from a task
   own_conversation   a task, routine or ask writes to the owner in itself, never
                      --new: a new topic is a new task
   reserved_label     bot, conv, kind, item, routine, from, archived are the core's
 
-The owner: hc mail nudge m42 types unanswered mail again; hc mail ack m42 --for
-bot:cto#th12 says no answer is needed; hc mail digest lists what waited a day. A
+The owner: qc mail nudge m42 types unanswered mail again; qc mail ack m42 --for
+bot:cto#th12 says no answer is needed; qc mail digest lists what waited a day. A
 routine's answer reaches the owner read unless sent with --attention.
 ```
 
-## hc mail ack
+## qc mail ack
 
 ```text
 Mark messages read that need no answer
 
-Usage: hc mail ack [OPTIONS] <ID>...
+Usage: qc mail ack [OPTIONS] <ID>...
 
 Arguments:
   <ID>...  Messages read that need no answer (`m42`)
@@ -861,24 +862,24 @@ Options:
   -h, --help           Print help
 ```
 
-## hc mail digest
+## qc mail digest
 
 ```text
 What has waited for the owner more than a day, by bot
 
-Usage: hc mail digest [OPTIONS]
+Usage: qc mail digest [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc mail label
+## qc mail label
 
 ```text
 Set a conversation's labels (card=12; key= removes)
 
-Usage: hc mail label [OPTIONS] <THREAD> <K=V>...
+Usage: qc mail label [OPTIONS] <THREAD> <K=V>...
 
 Arguments:
   <THREAD>  The thread (`th7`)
@@ -889,12 +890,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc mail ls
+## qc mail ls
 
 ```text
 Messages with their state: yours, --mailbox owner, --thread th7, --label card=12, --all
 
-Usage: hc mail ls [OPTIONS]
+Usage: qc mail ls [OPTIONS]
 
 Options:
       --json                         JSON output even in a terminal
@@ -908,12 +909,12 @@ Options:
   -h, --help                         Print help
 ```
 
-## hc mail nudge
+## qc mail nudge
 
 ```text
 The owner asks again: type an unanswered message into its agent once more
 
-Usage: hc mail nudge [OPTIONS] <ID>
+Usage: qc mail nudge [OPTIONS] <ID>
 
 Arguments:
   <ID>  The message to type again (`m42`)
@@ -923,12 +924,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc mail reply
+## qc mail reply
 
 ```text
 Answer a message: it goes to its sender, in its conversation
 
-Usage: hc mail reply [OPTIONS] <[ID] TEXT>...
+Usage: qc mail reply [OPTIONS] <[ID] TEXT>...
 
 Arguments:
   <[ID] TEXT>...  [ID] TEXT, as typed
@@ -940,12 +941,12 @@ Options:
   -h, --help       Print help
 ```
 
-## hc mail send
+## qc mail send
 
 ```text
 Send a message to an agent (t7, a name) or `owner`; --in m42 joins its conversation (and reads your own m42)
 
-Usage: hc mail send [OPTIONS] <TO> <TEXT>
+Usage: qc mail send [OPTIONS] <TO> <TEXT>
 
 Arguments:
   <TO>    Who gets it: an agent's terminal (`t7` or a name), a bot's conversation (`bot:cto#th12`; the owner may write `bot:cto` for its direct one) or `owner`
@@ -959,12 +960,12 @@ Options:
   -h, --help         Print help
 ```
 
-## hc put
+## qc put
 
 ```text
 Send a local file beside a terminal (on its machine); prints where it landed
 
-Usage: hc put [OPTIONS] <TERMINAL> <FILE>
+Usage: qc put [OPTIONS] <TERMINAL> <FILE>
 
 Arguments:
   <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
@@ -975,12 +976,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc read
+## qc read
 
 ```text
 Print a terminal's screen and history
 
-Usage: hc read [OPTIONS] [TERMINAL]
+Usage: qc read [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
@@ -991,12 +992,12 @@ Options:
   -h, --help           Print help
 ```
 
-## hc rm
+## qc rm
 
 ```text
 Remove a finished terminal
 
-Usage: hc rm [OPTIONS] [TERMINAL]
+Usage: qc rm [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]  The terminal: `t7`, a name, or `machine/t7`
@@ -1006,16 +1007,16 @@ Options:
   -h, --help  Print help
 ```
 
-## hc routines
+## qc routines
 
 ```text
 Bots' routines: list them (--bot cto), or run one now
 
-Usage: hc routines [--bot <BOT>]
-       hc routines <COMMAND>
+Usage: qc routines [--bot <BOT>]
+       qc routines <COMMAND>
 
 Commands:
-  run    Run a routine now, whatever its schedule: hc routines run cto/weekly-audit
+  run    Run a routine now, whatever its schedule: qc routines run cto/weekly-audit
   login  Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status
   help   Print this message or the help of the given subcommand(s)
 
@@ -1038,20 +1039,20 @@ A routine is bots/<bot>/routines/<name>.md beside bot.md, read fresh each minute
   The message each run sends.
 
 Each run is mail from the owner into the routine's own conversation (kind routine),
-never direct; the bot answers it with hc mail reply <id>. That conversation is its
-history: runs with their answers, skips as notices (hc mail ls --conversation bot:<bot>#<thread>).
-In hc routines --json, last.skipped says why a run was skipped (missed, check, paused)
+never direct; the bot answers it with qc mail reply <id>. That conversation is its
+history: runs with their answers, skips as notices (qc mail ls --conversation bot:<bot>#<thread>).
+In qc routines --json, last.skipped says why a run was skipped (missed, check, paused)
 and last.failed why it could not start (its notice stays unread for the owner).
 login on|off|status (macOS): a LaunchAgent starts the core at login, so routines
 run with the app closed (--dry-run shows it, changing nothing).
 ```
 
-## hc routines login
+## qc routines login
 
 ```text
 Start the core when you log in, so routines run with Quoterm closed (macOS): on, off or status
 
-Usage: hc routines login [OPTIONS] <ACTION>
+Usage: qc routines login [OPTIONS] <ACTION>
 
 Arguments:
   <ACTION>  [possible values: on, off, status]
@@ -1062,12 +1063,12 @@ Options:
   -h, --help     Print help
 ```
 
-## hc routines run
+## qc routines run
 
 ```text
-Run a routine now, whatever its schedule: hc routines run cto/weekly-audit
+Run a routine now, whatever its schedule: qc routines run cto/weekly-audit
 
-Usage: hc routines run [OPTIONS] <ROUTINE>
+Usage: qc routines run [OPTIONS] <ROUTINE>
 
 Arguments:
   <ROUTINE>  `bot/name` (`cto/weekly-audit`)
@@ -1077,12 +1078,12 @@ Options:
   -h, --help  Print help
 ```
 
-## hc run
+## qc run
 
 ```text
-Start a program, or a template by name with its task: hc run reviewer "review src/x.rs"
+Start a program, or a template by name with its task: qc run reviewer "review src/x.rs"
 
-Usage: hc run [OPTIONS] [ARGV]...
+Usage: qc run [OPTIONS] [ARGV]...
 
 Arguments:
   [ARGV]...  Program and arguments, or a template name and its task. With neither argv nor line: that machine's own shell
@@ -1090,8 +1091,8 @@ Arguments:
 Options:
       --json               JSON output even in a terminal
       --name <NAME>        Name, unique among live terminals: 1-32 of a-z 0-9 - _ 
-      --cwd <CWD>          Working directory (default: where hc runs; through the API, the core's; with --on, that machine's home)
-      --on <MACHINE>       Run it on another machine (see `hc machine ls`); its address is `machine/t7`
+      --cwd <CWD>          Working directory (default: where qc runs; through the API, the core's; with --on, that machine's home)
+      --on <MACHINE>       Run it on another machine (see `qc machine ls`); its address is `machine/t7`
       --label <K=V>        Labels, key=value (repeatable)
       --parent <PARENT>    Parent terminal (default: the terminal it is started from)
       --no-parent          No parent, even when started from a terminal
@@ -1104,24 +1105,24 @@ Options:
   -h, --help               Print help
 ```
 
-## hc schema
+## qc schema
 
 ```text
 Every API method with its JSON Schema, for app builders
 
-Usage: hc schema [OPTIONS]
+Usage: qc schema [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc send
+## qc send
 
 ```text
 Paste text into a terminal and press Enter (waits for a person's unfinished draft)
 
-Usage: hc send [OPTIONS] <TERMINAL> <TEXT>
+Usage: qc send [OPTIONS] <TERMINAL> <TEXT>
 
 Arguments:
   <TERMINAL>  The terminal: `t7`, a name, or `machine/t7`
@@ -1136,12 +1137,12 @@ Options:
   -h, --help               Print help
 ```
 
-## hc server
+## qc server
 
 ```text
 Start, stop or inspect the core
 
-Usage: hc server [OPTIONS] <COMMAND>
+Usage: qc server [OPTIONS] <COMMAND>
 
 Commands:
   start    Start a stopped core using this shell's environment
@@ -1155,18 +1156,18 @@ Options:
   -h, --help  Print help
 ```
 
-## hc server restart
+## qc server restart
 
 ```text
 Restart the core with its existing environment. Running programs stay alive.
 
 If the core is stopped, it starts with the platform's default environment. Use --fresh to take this shell's environment.
 
-Usage: hc server restart [OPTIONS]
+Usage: qc server restart [OPTIONS]
 
 Options:
       --fresh
-          Take this shell's environment for new terminals; run from a terminal outside Herdr
+          Take this shell's environment for new terminals; run from a terminal outside Quoterm
 
       --json
           JSON output even in a terminal
@@ -1175,71 +1176,71 @@ Options:
           Print help (see a summary with '-h')
 ```
 
-## hc server start
+## qc server start
 
 ```text
 Start a stopped core using this shell's environment
 
-Usage: hc server start [OPTIONS]
+Usage: qc server start [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc server status
+## qc server status
 
 ```text
-Usage: hc server status [OPTIONS]
+Usage: qc server status [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc server stop
+## qc server stop
 
 ```text
-Usage: hc server stop [OPTIONS]
+Usage: qc server stop [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc templates
+## qc templates
 
 ```text
-Templates you can run by name (~/.config/herdr-core/templates)
+Templates you can run by name (~/.config/quoterm-core/templates)
 
-Usage: hc templates [OPTIONS]
+Usage: qc templates [OPTIONS]
 
 Options:
       --json  JSON output even in a terminal
   -h, --help  Print help
 ```
 
-## hc update
+## qc update
 
 ```text
-Swap this hc for another build and restart (terminals keep running)
+Swap this qc for another build and restart (terminals keep running)
 
-Usage: hc update [OPTIONS]
+Usage: qc update [OPTIONS]
 
 Options:
-      --from <FILE>      A herdr-core binary to use (default: download the latest release)
+      --from <FILE>      A qc binary to use (default: download the latest release)
       --json             JSON output even in a terminal
-      --version <X.Y.Z>  At least this release (`0.1.4`): nothing changes when this hc is already that or newer
+      --version <X.Y.Z>  At least this release (`0.1.4`): nothing changes when this qc is already that or newer
       --force            Allow an older version (saved state only moves forward), or a release of another protocol generation
   -h, --help             Print help
 ```
 
-## hc wait
+## qc wait
 
 ```text
 Wait for your children (--children any) or one terminal; a message to you also ends it
 
-Usage: hc wait [OPTIONS] [TERMINAL]
+Usage: qc wait [OPTIONS] [TERMINAL]
 
 Arguments:
   [TERMINAL]

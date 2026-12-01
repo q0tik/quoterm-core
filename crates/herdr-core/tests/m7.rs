@@ -8,16 +8,16 @@ use std::time::Duration;
 
 fn session() -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "0".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
-    s.env.push(("HC_READY_MS".into(), "1500".into()));
+    s.env.push(("QC_QUIET_MS".into(), "0".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_READY_MS".into(), "1500".into()));
     s
 }
 
 fn wait_children(s: &Session, parent: &str, mode: &str, timeout: &str) -> Value {
     let out = s
         .cmd()
-        .env("HC_TERMINAL_ID", parent)
+        .env("QC_TERMINAL_ID", parent)
         .args(["--json", "wait", "--children", mode, "--timeout", timeout])
         .output()
         .unwrap();
@@ -26,7 +26,7 @@ fn wait_children(s: &Session, parent: &str, mode: &str, timeout: &str) -> Value 
 }
 
 fn template(s: &Session, name: &str, body: &str) {
-    let dir = s.root.join("config/herdr-core/templates");
+    let dir = s.root.join("config/quoterm-core/templates");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(format!("{name}.md")), body).unwrap();
 }
@@ -39,7 +39,7 @@ fn first_task_can_finish_without_a_working_report() {
     for mode in ["all", "any"] {
         for state in ["done", "blocked", "error", "exit"] {
             let mut s = session();
-            s.env.push(("HC_STARTED_MS".into(), "100".into()));
+            s.env.push(("QC_STARTED_MS".into(), "100".into()));
             let gate = s.root.join("finish");
             let end = if state == "exit" {
                 "exit 7".to_string()
@@ -91,7 +91,7 @@ command: sh -c 'stty -echo; printf "\033]7501;state=idle\033\\"; read -r task; p
 #[test]
 fn first_task_does_not_consume_a_pre_delivery_done_word() {
     let mut s = session();
-    s.env.push(("HC_STARTED_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "100".into()));
     let gate = s.root.join("finish");
     template(
         &s,
@@ -129,8 +129,8 @@ fn first_task_startup_done_is_not_completion_after_a_child_report() {
 fn startup_done_stays_pending(recovery: Option<&str>) {
     for mode in ["all", "any"] {
         let mut s = session();
-        s.env.push(("HC_STARTED_MS".into(), "100".into()));
-        s.env.push(("HC_HOLDER_GRACE_MS".into(), "60000".into()));
+        s.env.push(("QC_STARTED_MS".into(), "100".into()));
+        s.env.push(("QC_HOLDER_GRACE_MS".into(), "60000".into()));
         let child_gate = s.root.join("child-report");
         let finish = s.root.join("finish");
         template(
@@ -175,8 +175,8 @@ command: sh -c 'stty -echo; printf "\033]7501;state=done\033\\"; read -r task; w
 fn first_task_completed_while_core_was_absent_is_reconciled() {
     for mode in ["all", "any"] {
         let mut s = session();
-        s.env.push(("HC_HOLDER_GRACE_MS".into(), "60000".into()));
-        s.env.push(("HC_STARTED_MS".into(), "100".into()));
+        s.env.push(("QC_HOLDER_GRACE_MS".into(), "60000".into()));
+        s.env.push(("QC_STARTED_MS".into(), "100".into()));
         let gate = s.root.join("finish");
         let finished = s.root.join("finished");
         template(
@@ -214,8 +214,8 @@ command: sh -c 'stty -echo; printf "\033]7501;state=idle\033\\"; read -r task; w
 fn first_task_done_then_idle_during_handover_is_not_forgotten() {
     for mode in ["all", "any"] {
         let mut s = session();
-        s.env.push(("HC_HOLDER_GRACE_MS".into(), "60000".into()));
-        s.env.push(("HC_STARTED_MS".into(), "100".into()));
+        s.env.push(("QC_HOLDER_GRACE_MS".into(), "60000".into()));
+        s.env.push(("QC_STARTED_MS".into(), "100".into()));
         let gate = s.root.join("finish");
         let finished = s.root.join("finished");
         template(
@@ -315,13 +315,13 @@ fn an_agent_starting_a_worker_tells_it_who_asked_and_how_to_answer() {
         s.json(&["run", "--bg", "--name", "boss", "sh", "-c", r#"printf '\033]7501;state=idle\033\\'; sleep 100"#]);
     let boss = boss["address"].as_str().unwrap().to_string();
     wait_until("boss reported", || s.json(&["get", &boss])["reported"] == true);
-    let out = s.cmd().env("HC_TERMINAL_ID", &boss).args(["run", "--bg", "reviewer", "review x"]).output().unwrap();
+    let out = s.cmd().env("QC_TERMINAL_ID", &boss).args(["run", "--bg", "reviewer", "review x"]).output().unwrap();
     let t: Value = serde_json::from_slice(&out.stdout).unwrap();
     let t = t["address"].as_str().unwrap().to_string();
-    let open = format!("got:<hc from=\"{boss} boss\" reach=\"hc send {boss} when done or stuck\">You review code.");
+    let open = format!("got:<qc from=\"{boss} boss\" reach=\"qc send {boss} when done or stuck\">You review code.");
     wait_until("tagged first message", || {
         let text = text(&s, &t);
-        text.contains(&open) && text.contains("got:review x</hc>")
+        text.contains(&open) && text.contains("got:review x</qc>")
     });
 }
 

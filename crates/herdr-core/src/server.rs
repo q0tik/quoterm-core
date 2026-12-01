@@ -62,6 +62,7 @@ pub fn serve() -> io::Result<()> {
     // The winning serve is still single-threaded, including when launched by an old holder.
     let _ = platform::login_session();
     unsafe { crate::restart::restore(&paths) };
+    platform::finish_rename(&paths);
     let info = load_identity(&paths.state, platform::machine_id())?;
     let socket = paths.socket.clone();
     let _shutdown_watch = platform::monitor_host_shutdown();
@@ -210,7 +211,7 @@ async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Write
                 () = closed(&mut read, &mut ahead) => return Ok(()),
             },
             // A put ends only once its reply can't arrive: a caller done
-            // sending (`printf … | hc connect`) still waits for its path.
+            // sending (`printf … | qc connect`) still waits for its path.
             Some("terminal.put") => tokio::select! {
                 handled = handling => handled,
                 () = async {
@@ -240,7 +241,7 @@ async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Write
             Some(reply) => write.write_all(format!("{reply}\n").as_bytes()).await,
             None => Ok(()),
         };
-        // Even if the caller is gone: `hc server stop` typed in one of our
+        // Even if the caller is gone: `qc server stop` typed in one of our
         // terminals ends its own caller before the reply.
         handled.after(&core);
         wrote?;
@@ -295,7 +296,7 @@ async fn closed(read: &mut Reader, ahead: &mut Vec<u8>) {
 }
 
 pub fn heartbeat_every() -> std::time::Duration {
-    let ms = std::env::var("HC_HEARTBEAT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(15_000);
+    let ms = crate::legacy::var("QC_HEARTBEAT_MS").and_then(|v| v.parse().ok()).unwrap_or(15_000);
     std::time::Duration::from_millis(ms)
 }
 
@@ -535,7 +536,7 @@ async fn handle(
             None => Err(RpcError::new(
                 "needs_framed",
                 "attach needs a framed connection",
-                "send hello with framed: true first, or use `hc attach`",
+                "send hello with framed: true first, or use `qc attach`",
             )),
         },
         Ok(Some((to, params))) => crate::remote::forward_to(core, &to, method, params).await,

@@ -66,7 +66,7 @@ fn a_published_release_keeps_its_files() {
     let (published, build) = (dir.join("published"), dir.join("build"));
     std::fs::create_dir_all(&published).unwrap();
     std::fs::create_dir_all(&build).unwrap();
-    for (name, body) in [("herdr-core-linux-x86_64.tar.gz", "A"), ("manifest.json", "M")] {
+    for (name, body) in [("quoterm-core-linux-x86_64.tar.gz", "A"), ("manifest.json", "M")] {
         std::fs::write(published.join(name), body).unwrap();
         std::fs::write(build.join(name), body).unwrap();
     }
@@ -77,13 +77,13 @@ fn a_published_release_keeps_its_files() {
         args.extend(files.iter().map(PathBuf::as_path));
         script("same-release", &args)
     };
-    assert!(run(&["herdr-core-linux-x86_64.tar.gz", "manifest.json"]).status.success(), "identical re-run");
-    std::fs::write(build.join("herdr-core-linux-x86_64.tar.gz"), "rebuilt").unwrap();
-    assert!(!run(&["herdr-core-linux-x86_64.tar.gz", "manifest.json"]).status.success(), "a changed archive");
-    std::fs::write(build.join("herdr-core-linux-x86_64.tar.gz"), "A").unwrap();
+    assert!(run(&["quoterm-core-linux-x86_64.tar.gz", "manifest.json"]).status.success(), "identical re-run");
+    std::fs::write(build.join("quoterm-core-linux-x86_64.tar.gz"), "rebuilt").unwrap();
+    assert!(!run(&["quoterm-core-linux-x86_64.tar.gz", "manifest.json"]).status.success(), "a changed archive");
+    std::fs::write(build.join("quoterm-core-linux-x86_64.tar.gz"), "A").unwrap();
     assert!(!run(&["manifest.json"]).status.success(), "a published file missing from the build");
     std::fs::write(build.join("extra.zip"), "Z").unwrap();
-    assert!(!run(&["herdr-core-linux-x86_64.tar.gz", "manifest.json", "extra.zip"]).status.success(), "a new file");
+    assert!(!run(&["quoterm-core-linux-x86_64.tar.gz", "manifest.json", "extra.zip"]).status.success(), "a new file");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

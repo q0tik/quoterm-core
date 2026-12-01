@@ -353,7 +353,7 @@ fn same_agent(t: &Terminal, planned: Program) -> Result<(), RpcError> {
 /// Debug builds (tests) only: the core dies right after typing, before it records the delivery.
 fn crash_point() {
     #[cfg(debug_assertions)]
-    if let Some(path) = std::env::var_os("HC_MAIL_CRASH_AFTER_TYPING")
+    if let Some(path) = crate::legacy::var_os("QC_MAIL_CRASH_AFTER_TYPING")
         && std::fs::remove_file(&path).is_ok()
     {
         std::process::abort();

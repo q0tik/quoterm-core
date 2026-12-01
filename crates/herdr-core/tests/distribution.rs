@@ -1,4 +1,4 @@
-//! Releases: the install script, `hc update` from the release list, and hc
+//! Releases: the install script, `qc update` from the release list, and qc
 //! on a machine of another OS or CPU, all against a fake releases site
 //! (python3's http.server) built from this very binary.
 
@@ -7,11 +7,11 @@
 mod common;
 
 use common::*;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command};
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-/// This build's version: what scripts/manifest writes, what hc says it is.
+/// This build's version: what scripts/manifest writes, what qc says it is.
 const THIS: &str = env!("CARGO_PKG_VERSION");
 /// A release newer than this build (it is this build inside, dressed up).
 const NEWER: &str = "9.9.9";
@@ -56,12 +56,11 @@ impl Releases {
         r.url = format!("http://127.0.0.1:{}", port.unwrap());
         let dir = r.root.join("core").join(version);
         std::fs::create_dir_all(&dir).unwrap();
-        let bin_dir = Path::new(BIN).parent().unwrap();
         for t in targets {
-            let tar = dir.join(format!("herdr-core-{t}.tar.gz"));
+            let tar = dir.join(format!("quoterm-core-{t}.tar.gz"));
             if cfg!(target_os = "macos") && t.starts_with("macos-") {
-                let app = s.root.join("Herdr Core.app");
-                let standalone = s.root.join("herdr-core");
+                let app = s.root.join("Quoterm Core.app");
+                let standalone = s.root.join("qc");
                 std::fs::copy(BIN, &standalone).unwrap();
                 for (script, args) in [
                     ("mac-bundle", vec![PathBuf::from(BIN), app.clone()]),
@@ -80,17 +79,9 @@ impl Releases {
                 }
                 continue;
             }
-            assert!(
-                Command::new("tar")
-                    .arg("-czf")
-                    .arg(&tar)
-                    .arg("-C")
-                    .arg(bin_dir)
-                    .arg("herdr-core")
-                    .status()
-                    .unwrap()
-                    .success()
-            );
+            let out =
+                Command::new("sh").arg(format!("{ROOT}/../../scripts/package")).arg(BIN).arg(&tar).output().unwrap();
+            assert!(out.status.success(), "package: {out:?}");
         }
         let out = Command::new(format!("{ROOT}/../../scripts/manifest"))
             .arg(&dir)
@@ -127,10 +118,10 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
     let r = Releases::new(&s, THIS, &[&here()]);
     let bin = s.root.join("bin");
     let install = |s: &Session| {
-        // A PATH without the hc this machine already has: else no `hc` link is added.
+        // A PATH without the qc this machine already has: else no `qc` link is added.
         let mut cmd = s.program("sh");
         cmd.arg(format!("{ROOT}/../../distribution/install.sh")).env("PATH", "/usr/bin:/bin");
-        let out = cmd.env("HERDR_RELEASES_URL", &r.url).env("HC_INSTALL_DIR", &bin).output().unwrap();
+        let out = cmd.env("QC_RELEASES_URL", &r.url).env("QC_INSTALL_DIR", &bin).output().unwrap();
         assert!(
             out.status.success(),
             "{}{}",
@@ -140,23 +131,25 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
         String::from_utf8(out.stdout).unwrap()
     };
     assert!(install(&s).contains("installed"));
-    assert!(bin.join("herdr-core").is_file() && bin.join("hc").is_symlink());
+    // qc, and until the old names go hc and herdr-core: links to it.
+    assert!(bin.join("qc").is_file() && bin.join("hc").is_symlink() && bin.join("herdr-core").is_symlink());
+    let old_names = ["hc", "herdr-core"]; // qc's
+    for alias in old_names {
+        assert_eq!(bin.join(alias).canonicalize().unwrap(), bin.join("qc").canonicalize().unwrap(), "{alias} is qc");
+    }
     if cfg!(target_os = "macos") {
-        let bundle = s.root.join(".local/share/herdr-core/active/Herdr Core.app");
+        let bundle = s.root.join(".local/share/quoterm-core/active/Quoterm Core.app");
         assert!(bundle.join("Contents/Info.plist").is_file());
-        assert_eq!(
-            bin.join("herdr-core").canonicalize().unwrap(),
-            bundle.join("Contents/MacOS/herdr-core").canonicalize().unwrap()
-        );
+        assert_eq!(bin.join("qc").canonicalize().unwrap(), bundle.join("Contents/MacOS/qc").canonicalize().unwrap());
     }
 
-    s.bin = bin.join("hc");
+    s.bin = bin.join("qc");
     if cfg!(target_os = "macos") {
         let (_, err) = s.err(&["update", "--from", BIN]);
         assert_eq!(err["error"]["kind"], "refused");
-        assert!(err["error"]["hint"].as_str().unwrap().contains("Herdr Core.app"));
-        let source = s.root.join("Herdr Core.app");
-        assert_eq!(s.json(&["update", "--from", source.to_str().unwrap()])["now"], format!("hc {THIS}"));
+        assert!(err["error"]["hint"].as_str().unwrap().contains("Quoterm Core.app"));
+        let source = s.root.join("Quoterm Core.app");
+        assert_eq!(s.json(&["update", "--from", source.to_str().unwrap()])["now"], format!("qc {THIS}"));
     }
     let t = run(&s, &["sh", "-c", "while read l; do echo got-$l; done"]);
     use std::os::unix::fs::MetadataExt;
@@ -171,12 +164,12 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
     if cfg!(target_os = "macos") {
         assert_eq!(s.bin.canonicalize().unwrap(), holder_path, "the newest bundle has one fixed physical path");
         assert_ne!(std::fs::metadata(&holder_path).unwrap().ino(), holder_inode, "the fixed path has the new image");
-        let previous = s.root.join(".local/share/herdr-core/versions");
+        let previous = s.root.join(".local/share/quoterm-core/versions");
         let retained: Vec<_> = std::fs::read_dir(&previous)
             .unwrap()
             .map(|e| e.unwrap().path())
             .filter(|slot| {
-                std::fs::metadata(slot.join("Herdr Core.app/Contents/MacOS/herdr-core"))
+                std::fs::metadata(slot.join("Quoterm Core.app/Contents/MacOS/qc"))
                     .is_ok_and(|m| m.ino() == holder_inode)
             })
             .collect();
@@ -198,7 +191,7 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
             s.json(&["send", id, "third"]);
             wait_until("old shells survive repeated updates", || text(&s, id).contains(expected));
         }
-        let archived = retained[0].join("Herdr Core.app/Contents/MacOS/herdr-core");
+        let archived = retained[0].join("Quoterm Core.app/Contents/MacOS/qc");
         let out = s.program(archived.to_str().unwrap()).args(["server", "restart"]).output().unwrap();
         assert!(out.status.success(), "a retained executable can restart the newest core: {out:?}");
         #[cfg(target_os = "macos")]
@@ -225,14 +218,14 @@ fn a_macos_system_install_uses_the_standalone_release() {
         .program("sh")
         .arg(format!("{ROOT}/../../distribution/install.sh"))
         .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
-        .env("HERDR_RELEASES_URL", &r.url)
-        .env("HC_INSTALL_DIR", s.root.join("system-bin"))
+        .env("QC_RELEASES_URL", &r.url)
+        .env("QC_INSTALL_DIR", s.root.join("system-bin"))
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    assert!(s.root.join("system-bin/herdr-core").is_file());
-    assert!(!s.root.join("system-bin/herdr-core").is_symlink());
-    assert!(!s.root.join(".local/share/herdr-core/current").exists());
+    assert!(s.root.join("system-bin/qc").is_file());
+    assert!(!s.root.join("system-bin/qc").is_symlink());
+    assert!(!s.root.join(".local/share/quoterm-core/current").exists());
 }
 
 #[cfg(target_os = "linux")]
@@ -244,9 +237,9 @@ fn bundle_completion_skips_releases_without_a_bundle() {
     let out = s
         .program("sh")
         .arg(format!("{ROOT}/../../distribution/install.sh"))
-        .env("HERDR_RELEASES_URL", &r.url)
-        .env("HC_INSTALL_DIR", &bin)
-        .env("HC_BUNDLE_ONLY", "1")
+        .env("QC_RELEASES_URL", &r.url)
+        .env("QC_INSTALL_DIR", &bin)
+        .env("QC_BUNDLE_ONLY", "1")
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -277,7 +270,7 @@ fn the_install_script_installs_when_the_temp_dir_cannot_execute() {
     let script = format!(
         "set -e; mount --make-rprivate /; mount -t tmpfs -o size=256M,noexec tmpfs {}; \
          export TAR_OPTIONS=--no-same-owner; \
-         export HC_INSTALL_DIR={} TMPDIR={} HERDR_RELEASES_URL={}; \
+         export QC_INSTALL_DIR={} TMPDIR={} QC_RELEASES_URL={}; \
          /usr/bin/sh {}/../../distribution/install.sh; \
          /usr/bin/sh {}/../../distribution/install.sh",
         tmp.display(),
@@ -294,8 +287,8 @@ fn the_install_script_installs_when_the_temp_dir_cannot_execute() {
     assert!(out.status.success(), "{stdout}{stderr}");
     assert!(stdout.contains("installed"));
     assert!(stdout.contains("updated"));
-    assert!(bin.join("herdr-core").is_file());
-    assert!(!bin.join("herdr-core.staged").exists(), "the stage is cleaned up");
+    assert!(bin.join("qc").is_file());
+    assert!(!bin.join("qc.staged").exists(), "the stage is cleaned up");
 }
 
 #[cfg(target_os = "macos")]
@@ -304,12 +297,12 @@ fn machine_installs_keep_the_complete_bundle_and_both_aliases() {
     for cross_arch in [false, true] {
         use std::os::unix::fs::PermissionsExt;
         let mut remote = Session::new();
-        remote.bin = remote.root.join(".local/bin/herdr-core");
+        remote.bin = remote.root.join(".local/bin/qc");
         let mut local = Session::new();
         let target = if cross_arch { "macos-x86_64" } else { &here() };
         let r = Releases::new(&local, THIS, &[target]);
-        let source = local.root.join("Herdr Core.app/Contents/MacOS/herdr-core");
-        let installed = local.root.join(".local/bin/herdr-core");
+        let source = local.root.join("Quoterm Core.app/Contents/MacOS/qc");
+        let installed = local.root.join(".local/bin/qc");
         std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
         let out = local
             .program(&source)
@@ -320,9 +313,9 @@ fn machine_installs_keep_the_complete_bundle_and_both_aliases() {
             .output()
             .unwrap();
         assert!(out.status.success(), "local bundle install: {out:?}");
-        local.bin = installed.with_file_name("hc");
+        local.bin = installed.with_file_name("qc");
         assert!(local.bin.is_symlink());
-        local.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+        local.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
         local.env.push(fake_ssh(&local, &[("bare", &remote)]));
         if cross_arch {
             // Force the released-build branch regardless of the test host CPU.
@@ -337,16 +330,16 @@ fn machine_installs_keep_the_complete_bundle_and_both_aliases() {
         }
         let added = local.json(&["machine", "add", "bare", "--install"]);
         assert_eq!(added["name"], "bare");
-        let current = remote.root.join(".local/share/herdr-core/current");
+        let current = remote.root.join(".local/share/quoterm-core/current");
         assert!(current.join("Contents/Info.plist").is_file());
-        let hc = remote.bin.with_file_name("hc");
+        let hc = remote.bin.with_file_name("hc"); // the old name: a link to qc
         assert_eq!(hc.canonicalize().unwrap(), remote.bin.canonicalize().unwrap());
         local.json(&["machine", "update", "bare"]);
         assert_eq!(hc.canonicalize().unwrap(), remote.bin.canonicalize().unwrap());
         if !cross_arch {
             let bundled = remote.bin.canonicalize().unwrap();
             let before = std::fs::read(&bundled).unwrap();
-            local.bin = local.root.join("herdr-core");
+            local.bin = local.root.join("qc");
             let (_, error) = local.err(&["--json", "machine", "update", "bare"]);
             assert_eq!(error["error"]["kind"], "install_failed");
             assert!(error["error"]["message"].as_str().unwrap().contains("complete bundle"), "{error}");
@@ -363,18 +356,18 @@ fn machine_installs_keep_the_complete_bundle_and_both_aliases() {
 fn a_root_remote_gets_the_independently_signed_standalone_release() {
     use std::os::unix::fs::PermissionsExt;
     let mut remote = Session::new();
-    remote.bin = remote.root.join(".local/bin/herdr-core");
+    remote.bin = remote.root.join(".local/bin/qc");
     let tools = remote.root.join("fakebin");
     std::fs::create_dir(&tools).unwrap();
     std::fs::write(tools.join("id"), "#!/bin/sh\necho 0\n").unwrap();
     std::fs::set_permissions(tools.join("id"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut local = Session::new();
     let r = Releases::new(&local, THIS, &[&here()]);
-    let source = local.root.join("Herdr Core.app/Contents/MacOS/herdr-core");
-    local.bin = local.root.join(".local/bin/hc");
+    let source = local.root.join("Quoterm Core.app/Contents/MacOS/qc");
+    local.bin = local.root.join(".local/bin/qc");
     std::fs::create_dir_all(local.bin.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&source, &local.bin).unwrap();
-    local.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+    local.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     local.env.push(fake_ssh(&local, &[("root", &remote)]));
     local.json(&["machine", "add", "root", "--install"]);
     for update in [false, true] {
@@ -382,8 +375,8 @@ fn a_root_remote_gets_the_independently_signed_standalone_release() {
             local.json(&["machine", "update", "root"]);
         }
         assert!(!remote.bin.is_symlink());
-        assert!(!remote.root.join(".local/share/herdr-core/current").exists());
-        assert_eq!(remote.bin.with_file_name("hc").canonicalize().unwrap(), remote.bin.canonicalize().unwrap());
+        assert!(!remote.root.join(".local/share/quoterm-core/current").exists());
+        assert_eq!(remote.bin.with_file_name("qc").canonicalize().unwrap(), remote.bin.canonicalize().unwrap());
         let out = Command::new("/usr/bin/codesign").args(["--verify", "--strict"]).arg(&remote.bin).output().unwrap();
         assert!(out.status.success(), "standalone signature: {out:?}");
     }
@@ -395,9 +388,9 @@ fn a_root_remote_gets_the_independently_signed_standalone_release() {
 fn concurrent_bundle_installers_and_a_self_update_share_one_active_path() {
     let s = Session::new();
     let _r = Releases::new(&s, THIS, &[&here()]);
-    let bin = s.root.join("bin/herdr-core");
+    let bin = s.root.join("bin/qc");
     std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-    let source = s.root.join("Herdr Core.app/Contents/MacOS/herdr-core");
+    let source = s.root.join("Quoterm Core.app/Contents/MacOS/qc");
     let spawn =
         || s.program(source.to_str().unwrap()).arg("--hc-install-bundle").arg(&source).arg(&bin).spawn().unwrap();
     let mut first = spawn();
@@ -405,7 +398,7 @@ fn concurrent_bundle_installers_and_a_self_update_share_one_active_path() {
     assert!(first.wait().unwrap().success());
     assert!(second.wait().unwrap().success());
     let active =
-        s.root.join(".local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/herdr-core").canonicalize().unwrap();
+        s.root.join(".local/share/quoterm-core/active/Quoterm Core.app/Contents/MacOS/qc").canonicalize().unwrap();
     assert_eq!(bin.canonicalize().unwrap(), active);
     // The source may be the same active bundle being replaced. Its copied
     // candidate must be complete before exchanging the live directories.
@@ -428,17 +421,17 @@ fn a_bundle_update_preserves_read_only_aliases_to_the_active_executable() {
     use std::os::unix::fs::{PermissionsExt, symlink};
     let s = Session::new();
     let _r = Releases::new(&s, THIS, &[&here()]);
-    let bin = s.root.join("bin/herdr-core");
+    let bin = s.root.join("bin/qc");
     std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-    let source = s.root.join("Herdr Core.app/Contents/MacOS/herdr-core");
+    let source = s.root.join("Quoterm Core.app/Contents/MacOS/qc");
     let path_bin = s.root.join("path-bin");
     std::fs::create_dir(&path_bin).unwrap();
-    let install = |dest: &Path| {
+    let install = |dest: &std::path::Path| {
         s.program(source.to_str().unwrap())
             .arg("--hc-install-bundle")
             .arg(&source)
             .arg(dest)
-            .env("HC_INSTALL_DIR", bin.parent().unwrap())
+            .env("QC_INSTALL_DIR", bin.parent().unwrap())
             .env("PATH", format!("{}:/usr/bin:/bin", path_bin.display()))
             .output()
             .unwrap()
@@ -449,10 +442,10 @@ fn a_bundle_update_preserves_read_only_aliases_to_the_active_executable() {
     let out = install(&active);
     std::fs::set_permissions(bin.parent().unwrap(), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(out.status.success(), "already-correct links need no writes: {out:?}");
-    let alias = bin.with_file_name("hc");
+    let alias = bin.with_file_name("qc");
     std::fs::remove_file(&alias).unwrap();
     symlink(&active, &alias).unwrap();
-    let path_alias = path_bin.join("hc");
+    let path_alias = path_bin.join("qc");
     symlink(&alias, &path_alias).unwrap();
     std::fs::set_permissions(bin.parent().unwrap(), std::fs::Permissions::from_mode(0o555)).unwrap();
     std::fs::set_permissions(&path_bin, std::fs::Permissions::from_mode(0o555)).unwrap();
@@ -470,10 +463,10 @@ fn a_bundle_update_preserves_read_only_aliases_to_the_active_executable() {
 fn a_bundle_installer_never_replaces_a_host_application() {
     let s = Session::new();
     let _r = Releases::new(&s, THIS, &[&here()]);
-    let host = s.root.join("Host.app/Contents/MacOS/herdr-core");
+    let host = s.root.join("Host.app/Contents/MacOS/qc");
     std::fs::create_dir_all(host.parent().unwrap()).unwrap();
     std::fs::copy(BIN, &host).unwrap();
-    let source = s.root.join("Herdr Core.app/Contents/MacOS/herdr-core");
+    let source = s.root.join("Quoterm Core.app/Contents/MacOS/qc");
     let before = std::fs::read(&host).unwrap();
     let out = s.program(source.to_str().unwrap()).arg("--hc-install-bundle").arg(&source).arg(&host).output().unwrap();
     assert!(!out.status.success());
@@ -488,17 +481,17 @@ fn a_bundle_install_preserves_an_unrelated_hc_symlink() {
     let r = Releases::new(&s, THIS, &[&here()]);
     let bin = s.root.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink("/usr/bin/true", bin.join("hc")).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/true", bin.join("hc")).unwrap(); // not qc's
     let out = s
         .program("sh")
         .arg(format!("{ROOT}/../../distribution/install.sh"))
-        .env("HERDR_RELEASES_URL", &r.url)
-        .env("HC_INSTALL_DIR", &bin)
+        .env("QC_RELEASES_URL", &r.url)
+        .env("QC_INSTALL_DIR", &bin)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    s.bin = bin.join("herdr-core");
-    assert_eq!(std::fs::read_link(bin.join("hc")).unwrap(), Path::new("/usr/bin/true"));
+    s.bin = bin.join("qc");
+    assert_eq!(std::fs::read_link(bin.join("hc")).unwrap(), std::path::Path::new("/usr/bin/true")); // not qc's
 }
 
 #[cfg(target_os = "macos")]
@@ -507,15 +500,15 @@ fn a_bare_development_core_never_downloads_or_migrates_on_startup() {
     let mut s = Session::new();
     let bin = s.root.join(".local/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::copy(BIN, bin.join("herdr-core")).unwrap();
-    s.bin = bin.join("herdr-core");
-    s.env.push(("HERDR_RELEASES_URL".into(), format!("file://{}/missing", s.root.display())));
+    std::fs::copy(BIN, bin.join("qc")).unwrap();
+    s.bin = bin.join("qc");
+    s.env.push(("QC_RELEASES_URL".into(), format!("file://{}/missing", s.root.display())));
     let pid = s.json(&["server", "status"])["pid"].clone();
     let t = run(&s, &["sh", "-c", "echo no-download"]);
     wait_until("a working bare core", || text(&s, &t).contains("no-download"));
     assert_eq!(s.json(&["server", "status"])["pid"], pid);
     assert!(!s.bin.is_symlink());
-    assert!(!s.root.join(".local/share/herdr-core/Herdr Core.app").exists());
+    assert!(!s.root.join(".local/share/quoterm-core/Quoterm Core.app").exists());
 }
 
 #[cfg(target_os = "macos")]
@@ -525,23 +518,23 @@ fn an_explicit_bundle_upgrade_restarts_before_its_first_new_holder() {
     let r = Releases::new(&s, THIS, &[&here()]);
     let bin = s.root.join(".local/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::copy(BIN, bin.join("herdr-core")).unwrap();
-    s.bin = bin.join("herdr-core");
-    s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+    std::fs::copy(BIN, bin.join("qc")).unwrap();
+    s.bin = bin.join("qc");
+    s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let pid = s.json(&["server", "status"])["pid"].clone();
-    s.json(&["update", "--from", s.root.join("Herdr Core.app").to_str().unwrap()]);
+    s.json(&["update", "--from", s.root.join("Quoterm Core.app").to_str().unwrap()]);
     assert!(s.bin.is_symlink());
     assert_ne!(s.json(&["server", "status"])["pid"], pid);
     // No holder existed before migration: its first spawn must match the new
     // core, not the now-replaced bare executable's inode-based build identity.
     let t = run(&s, &["sh", "-c", "while read l; do echo got-$l; done"]);
-    assert!(s.root.join(".local/share/herdr-core/Herdr Core.app/Contents/Info.plist").is_file());
+    assert!(s.root.join(".local/share/quoterm-core/current/Contents/Info.plist").is_file());
     s.json(&["server", "restart"]);
     s.json(&["send", &t, "migrated"]);
     wait_until("terminal survives migration and later restart", || text(&s, &t).contains("got-migrated"));
 }
 
-/// The URL the install script downloads hc from, for a list giving `url`,
+/// The URL the install script downloads qc from, for a list giving `url`,
 /// with curl stubbed to record it (the download itself fails).
 fn install_script_downloads(s: &Session, url: &str, releases: &str, installed: bool) -> String {
     let dir = s.root.join(format!(
@@ -552,8 +545,8 @@ fn install_script_downloads(s: &Session, url: &str, releases: &str, installed: b
     std::fs::create_dir_all(&stub).unwrap();
     std::fs::create_dir_all(&bin).unwrap();
     if installed {
-        std::fs::write(bin.join("herdr-core"), "#!/bin/sh\n").unwrap();
-        Command::new("chmod").arg("755").arg(bin.join("herdr-core")).status().unwrap();
+        std::fs::write(bin.join("qc"), "#!/bin/sh\n").unwrap();
+        Command::new("chmod").arg("755").arg(bin.join("qc")).status().unwrap();
     }
     let list = dir.join("latest.json");
     std::fs::write(
@@ -575,9 +568,9 @@ fn install_script_downloads(s: &Session, url: &str, releases: &str, installed: b
     let out = Command::new("sh")
         .arg(format!("{ROOT}/../../distribution/install.sh"))
         .env("PATH", format!("{}:/usr/bin:/bin", stub.display()))
-        .env("HERDR_RELEASES_URL", releases)
-        .env_remove("HC_VERSION")
-        .env("HC_INSTALL_DIR", &bin)
+        .env("QC_RELEASES_URL", releases)
+        .env_remove("QC_VERSION")
+        .env("QC_INSTALL_DIR", &bin)
         .output()
         .unwrap();
     assert!(
@@ -595,7 +588,7 @@ fn install_script_downloads(s: &Session, url: &str, releases: &str, installed: b
 fn the_install_script_marks_only_plain_release_downloads() {
     let s = Session::new();
     let r = "https://releases.example";
-    let tarball = format!("{r}/core/1.0.0/herdr-core-{}.tar.gz", here());
+    let tarball = format!("{r}/core/1.0.0/quoterm-core-{}.tar.gz", here());
     assert_eq!(install_script_downloads(&s, &tarball, r, false), format!("{tarball}?src=install"));
     assert_eq!(install_script_downloads(&s, &tarball, r, true), format!("{tarball}?src=update"));
     for url in [
@@ -615,16 +608,16 @@ fn hc_update_downloads_checks_and_swaps() {
     let r = Releases::new(&s, NEWER, &[&here()]);
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
-    s.bin = dir.join("herdr-core");
-    s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+    std::fs::copy(BIN, dir.join("qc")).unwrap();
+    s.bin = dir.join("qc");
+    s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let pid = s.json(&["server", "status"])["pid"].clone();
 
     let up = s.json(&["update"]);
     assert_eq!((up["restarted"].as_bool(), up["release"].as_str()), (Some(true), Some(NEWER)), "{up}");
     assert_ne!(s.json(&["server", "status"])["pid"], pid);
 
-    let tar = r.root.join(format!("core/{NEWER}/herdr-core-{}.tar.gz", here()));
+    let tar = r.root.join(format!("core/{NEWER}/quoterm-core-{}.tar.gz", here()));
     std::fs::write(&tar, b"not what the list says").unwrap();
     let (_, e) = s.err(&["--json", "update"]);
     assert_eq!(e["error"]["kind"], "refused", "a damaged download changes nothing: {e}");
@@ -637,9 +630,9 @@ fn hc_update_to_a_version_takes_at_least_that_one() {
     let r = Releases::new(&s, NEWER, &[&here()]);
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
-    s.bin = dir.join("herdr-core");
-    s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+    std::fs::copy(BIN, dir.join("qc")).unwrap();
+    s.bin = dir.join("qc");
+    s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     s.json(&["server", "status"]);
 
     let up = s.json(&["update", "--version", NEWER]);
@@ -663,9 +656,9 @@ fn hc_update_never_takes_a_release_of_another_generation() {
     std::fs::write(&latest, breaking).unwrap();
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(BIN, dir.join("herdr-core")).unwrap(); // never the build under test
-    s.bin = dir.join("herdr-core");
-    s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+    std::fs::copy(BIN, dir.join("qc")).unwrap(); // never the build under test
+    s.bin = dir.join("qc");
+    s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let (_, e) = s.err(&["--json", "update"]);
     assert_eq!(e["error"]["kind"], "refused", "apps built for this generation must keep working: {e}");
     assert!(e["error"]["message"].as_str().unwrap().contains("generation"), "{e}");
@@ -675,7 +668,7 @@ fn hc_update_never_takes_a_release_of_another_generation() {
 #[test]
 fn a_machine_of_another_cpu_gets_the_released_build_for_it() {
     let mut odd = Session::new();
-    odd.bin = odd.root.join("bin/herdr-core"); // no hc there yet
+    odd.bin = odd.root.join("bin/qc"); // no qc there yet
     std::fs::create_dir_all(odd.root.join("fakebin")).unwrap();
     let other = if std::env::consts::ARCH == "aarch64" { "x86_64" } else { "aarch64" };
     let os = if std::env::consts::OS == "macos" { "Darwin" } else { "Linux" };
@@ -688,12 +681,12 @@ fn a_machine_of_another_cpu_gets_the_released_build_for_it() {
     let target = format!("{}-{other}", std::env::consts::OS);
     let r = Releases::new(&s, THIS, &[&target]);
     s.env.push(fake_ssh(&s, &[("odd", &odd)]));
-    s.env.push(("HERDR_RELEASES_URL".into(), r.url.clone()));
+    s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let t = run(&s, &["sh", "-c", &format!("{BIN} machine add odd; echo added-$?; sleep 100")]);
     wait_until("the offer", || text(&s, &t).contains("[Y/n]"));
     s.json(&["send", &t, "y"]);
     wait_until("added", || text(&s, &t).contains("added-0"));
-    assert!(odd.root.join(".local/bin/herdr-core").is_file());
-    odd.bin = odd.root.join(".local/bin/herdr-core");
+    assert!(odd.root.join(".local/bin/qc").is_file());
+    odd.bin = odd.root.join(".local/bin/qc");
     drop(r);
 }

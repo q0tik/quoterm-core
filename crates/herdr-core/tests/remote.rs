@@ -15,7 +15,7 @@ fn with_rohan_env(env: &[(&str, &str)]) -> (Session, Session) {
     let rohan = Session::new();
     let mut s = Session::new();
     s.env.push(fake_ssh(&s, &[("rohan", &rohan)]));
-    s.env.push(("HC_RECONNECT_MS".into(), "200".into()));
+    s.env.push(("QC_RECONNECT_MS".into(), "200".into()));
     s.env.extend(env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     s.json(&["machine", "add", "rohan"]);
     (rohan, s)
@@ -29,7 +29,7 @@ fn recording_ssh(local: &Session, remote: &Session) -> (String, std::path::PathB
     std::fs::write(
         &ssh,
         format!(
-            "#!/bin/sh\necho $$ > {}\nexec env -i HOME={r} PATH=/usr/bin:/bin HC_SESSION=test \\
+            "#!/bin/sh\necho $$ > {}\nexec env -i HOME={r} PATH=/usr/bin:/bin QC_SESSION=test \\
          XDG_RUNTIME_DIR={r}/run XDG_STATE_HOME={r}/state XDG_CONFIG_HOME={r}/config {BIN} connect\n",
             line_pid.display(),
         ),
@@ -44,14 +44,14 @@ fn remote_sends_outlive_a_draft_but_not_a_lost_or_frozen_line() {
     use std::time::{Duration, Instant};
     let mut rohan = Session::new();
     rohan.env.extend(
-        [("HC_QUIET_MS", "0"), ("HC_DRAFT_MS", "1600"), ("HC_HEARTBEAT_MS", "100")].map(|(k, v)| (k.into(), v.into())),
+        [("QC_QUIET_MS", "0"), ("QC_DRAFT_MS", "1600"), ("QC_HEARTBEAT_MS", "100")].map(|(k, v)| (k.into(), v.into())),
     );
     let pid = rohan.json(&["server", "status"])["pid"].as_i64().unwrap() as i32;
     let mut s = Session::new();
     let (ssh, line_pid) = recording_ssh(&s, &rohan);
-    s.env.push(("HC_SSH".into(), ssh));
-    s.env.extend([("HC_RECONNECT_MS", "200"), ("HC_HEARTBEAT_MS", "100")].map(|(k, v)| (k.into(), v.into())));
-    let config = s.root.join("config/herdr-core/config.toml");
+    s.env.push(("QC_SSH".into(), ssh));
+    s.env.extend([("QC_RECONNECT_MS", "200"), ("QC_HEARTBEAT_MS", "100")].map(|(k, v)| (k.into(), v.into())));
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "machine_timeout = 0.5\n").unwrap();
     s.json(&["machine", "add", "rohan"]);
@@ -123,19 +123,19 @@ fn a_reverse_send_waits_for_a_draft_but_bounds_a_stuck_peer() {
     use std::time::{Duration, Instant};
     let mut rohan = Session::new();
     rohan.env.extend(
-        [("HC_DRAFT_MS", "4000"), ("HC_QUIET_MS", "0"), ("HC_STARTED_MS", "0"), ("HC_HEARTBEAT_MS", "100")]
+        [("QC_DRAFT_MS", "4000"), ("QC_QUIET_MS", "0"), ("QC_STARTED_MS", "0"), ("QC_HEARTBEAT_MS", "100")]
             .map(|(k, v)| (k.into(), v.into())),
     );
     let mut s = Session::new();
     let (ssh, line_pid) = recording_ssh(&s, &rohan);
-    s.env.push(("HC_SSH".into(), ssh));
+    s.env.push(("QC_SSH".into(), ssh));
     s.env.extend(
-        [("HC_DRAFT_MS", "2500"), ("HC_QUIET_MS", "0"), ("HC_STARTED_MS", "0")].map(|(k, v)| (k.into(), v.into())),
+        [("QC_DRAFT_MS", "2500"), ("QC_QUIET_MS", "0"), ("QC_STARTED_MS", "0")].map(|(k, v)| (k.into(), v.into())),
     );
-    let config = rohan.root.join("config/herdr-core/config.toml");
+    let config = rohan.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "machine_timeout = 0.5\ndraft_wait = 0\n").unwrap();
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "draft_wait = 3\n").unwrap();
     rohan.json(&["server", "start"]);
@@ -147,7 +147,7 @@ fn a_reverse_send_waits_for_a_draft_but_bounds_a_stuck_peer() {
     let start = Instant::now();
     let sender = {
         let mut cmd = rohan.cmd();
-        cmd.env("HC_TERMINAL_ID", "t1").args(["send", &parent_there, "reverse"]);
+        cmd.env("QC_TERMINAL_ID", "t1").args(["send", &parent_there, "reverse"]);
         std::thread::spawn(move || cmd.output().unwrap())
     };
     std::thread::sleep(Duration::from_millis(1100));
@@ -159,7 +159,7 @@ fn a_reverse_send_waits_for_a_draft_but_bounds_a_stuck_peer() {
     person.typed(b"draft before disconnect");
     let sender = {
         let mut cmd = rohan.cmd();
-        cmd.env("HC_TERMINAL_ID", "t1").args(["send", &parent_there, "disconnected"]);
+        cmd.env("QC_TERMINAL_ID", "t1").args(["send", &parent_there, "disconnected"]);
         std::thread::spawn(move || cmd.output().unwrap())
     };
     std::thread::sleep(Duration::from_millis(200));
@@ -173,11 +173,11 @@ fn a_reverse_send_waits_for_a_draft_but_bounds_a_stuck_peer() {
     eprintln!("reverse disconnected: caller failed after {:?}", start.elapsed());
     wait_until("reconnected", || s.json(&["machine", "ls"])["machines"][0]["state"] == "connected");
     let pid = s.json(&["server", "status"])["pid"].as_i64().unwrap() as i32;
-    std::fs::write(s.root.join("config/herdr-core/config.toml"), "draft_wait = 10\n").unwrap();
+    std::fs::write(s.root.join("config/quoterm-core/config.toml"), "draft_wait = 10\n").unwrap();
     person.typed(b"another draft");
     let sender = {
         let mut cmd = rohan.cmd();
-        cmd.env("HC_TERMINAL_ID", "t1").args(["send", &parent_there, "held"]);
+        cmd.env("QC_TERMINAL_ID", "t1").args(["send", &parent_there, "held"]);
         std::thread::spawn(move || cmd.output().unwrap())
     };
     std::thread::sleep(Duration::from_millis(200));
@@ -200,12 +200,12 @@ fn a_reverse_send_waits_for_a_draft_but_bounds_a_stuck_peer() {
 fn a_frozen_machine_never_freezes_hc() {
     // rohan answers heartbeats every 200 ms; here, 2 s is all a machine gets.
     let mut rohan = Session::new();
-    rohan.env.push(("HC_HEARTBEAT_MS".into(), "200".into()));
+    rohan.env.push(("QC_HEARTBEAT_MS".into(), "200".into()));
     let pid = rohan.json(&["server", "status"])["pid"].as_i64().unwrap() as i32;
     let mut s = Session::new();
     s.env.push(fake_ssh(&s, &[("rohan", &rohan)]));
-    s.env.extend([("HC_RECONNECT_MS", "200"), ("HC_HEARTBEAT_MS", "200")].map(|(k, v)| (k.into(), v.into())));
-    let config = s.root.join("config/herdr-core/config.toml");
+    s.env.extend([("QC_RECONNECT_MS", "200"), ("QC_HEARTBEAT_MS", "200")].map(|(k, v)| (k.into(), v.into())));
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "machine_timeout = 2\n").unwrap();
     s.json(&["machine", "add", "rohan"]);
@@ -241,7 +241,7 @@ fn a_frozen_machine_never_freezes_hc() {
 #[test]
 fn a_big_answer_on_a_slow_link_is_not_mistaken_for_a_frozen_machine() {
     let mut rohan = Session::new();
-    rohan.env.push(("HC_HEARTBEAT_MS".into(), "200".into()));
+    rohan.env.push(("QC_HEARTBEAT_MS".into(), "200".into()));
     let mut s = Session::new();
     let (var, fake) = fake_ssh(&s, &[("rohan", &rohan)]);
     // Everything rohan sends comes at ~320 KB/s; 2.2 s of silence is all a machine gets.
@@ -250,10 +250,10 @@ fn a_big_answer_on_a_slow_link_is_not_mistaken_for_a_frozen_machine() {
     std::fs::write(&slow, format!("#!/bin/sh\n{fake} \"$@\" | python3 -c '{throttle}'\n")).unwrap();
     std::fs::set_permissions(&slow, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     s.env.push((var, slow.display().to_string()));
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "machine_timeout = 2\n").unwrap();
-    s.env.push(("HC_HEARTBEAT_MS".into(), "200".into()));
+    s.env.push(("QC_HEARTBEAT_MS".into(), "200".into()));
     rohan.json(&["server", "start"]);
     s.json(&["machine", "add", "rohan"]);
 
@@ -316,7 +316,7 @@ fn two_machines_that_added_each_other_never_echo_events_back() {
 
 #[test]
 fn terminals_on_another_machine_work_like_local_ones() {
-    let (rohan, s) = with_rohan_env(&[("HC_TEST_SSH_DELAY", "0.4")]); // a login as slow as a real one
+    let (rohan, s) = with_rohan_env(&[("QC_TEST_SSH_DELAY", "0.4")]); // a login as slow as a real one
     let local = run(&s, &["sh", "-c", "sleep 100"]);
     let t = run(&s, &["--on", "rohan", "--name", "echo", "sh", "-c", "pwd; while read l; do echo got-$l; done"]);
     assert_eq!(t, "rohan/t1");
@@ -346,7 +346,7 @@ fn parent_with_child_on_rohan(s: &Session, child: &str) -> (String, String) {
     wait_until("the parent reports", || get(s, &parent)["reported"] == true);
     let out = s
         .cmd()
-        .env("HC_TERMINAL_ID", &parent)
+        .env("QC_TERMINAL_ID", &parent)
         .args(["--json", "run", "--bg", "--on", "rohan", "sh", "-c", child])
         .output()
         .unwrap();
@@ -365,7 +365,7 @@ fn a_first_foreground_remote_child_can_reach_only_its_parent() {
     let probe = format!("{BIN} --json get {core_id}/{parent}");
     let out = s
         .cmd()
-        .env("HC_TERMINAL_ID", &parent)
+        .env("QC_TERMINAL_ID", &parent)
         .args(["--json", "run", "--on", "rohan", "--no-notify", "sh", "-c", &probe])
         .output()
         .unwrap();
@@ -390,7 +390,7 @@ fn failed_or_detached_remote_runs_do_not_grant_access_to_the_caller() {
         let parent = run(&s, &["sleep", "100"]);
         let out = s
             .cmd()
-            .env("HC_TERMINAL_ID", &parent)
+            .env("QC_TERMINAL_ID", &parent)
             .args(["--json", "run", "--on", "rohan", "--no-notify"])
             .args(&args)
             .output()
@@ -421,13 +421,13 @@ fn a_failed_remote_launch_preserves_a_concurrent_and_then_established_grant() {
     let address = format!("{core_id}/{parent}");
     let probe = script(&rohan, &format!("w release; {BIN} --json get {address}"));
     let mut command = s.cmd();
-    command.env("HC_TERMINAL_ID", &parent).args(["--json", "run", "--on", "rohan", "--no-notify", "sh", "-c", &probe]);
+    command.env("QC_TERMINAL_ID", &parent).args(["--json", "run", "--on", "rohan", "--no-notify", "sh", "-c", &probe]);
     let foreground = std::thread::spawn(move || command.output().unwrap());
     wait_until("remote child started", || !addresses(&rohan.json(&["ls"])).is_empty());
     for pending in [true, false] {
         let failed = s
             .cmd()
-            .env("HC_TERMINAL_ID", &parent)
+            .env("QC_TERMINAL_ID", &parent)
             .args(["--json", "run", "--on", "rohan", "missing-program-for-callback-test"])
             .output()
             .unwrap();
@@ -446,14 +446,14 @@ fn a_failed_remote_launch_preserves_a_concurrent_and_then_established_grant() {
 
 #[test]
 fn a_child_on_another_machine_reports_back_to_its_parent() {
-    let (rohan, s) = with_rohan_env(&[("HC_QUIET_MS", "0")]);
+    let (rohan, s) = with_rohan_env(&[("QC_QUIET_MS", "0")]);
     let (parent, child) = parent_with_child_on_rohan(&s, &script(&s, "r state=working; w go; exit 3"));
     let parent_there = get(&rohan, "t1")["parent"].as_str().unwrap().to_string();
     assert!(parent_there.ends_with(&format!("/{parent}")), "{parent_there}");
 
-    let said = rohan.cmd().env("HC_TERMINAL_ID", "t1").args(["send", &parent_there, "hi-parent"]).output().unwrap();
+    let said = rohan.cmd().env("QC_TERMINAL_ID", "t1").args(["send", &parent_there, "hi-parent"]).output().unwrap();
     assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
-    wait_until("the child's message", || text(&s, &parent).contains(&format!("<hc from=\"{child}\">hi-parent</hc>")));
+    wait_until("the child's message", || text(&s, &parent).contains(&format!("<qc from=\"{child}\">hi-parent</qc>")));
 
     let other = run(&s, &["sh", "-c", &script(&s, "r state=idle; cat")]);
     let prefix = parent_there.split('/').next().unwrap();
@@ -462,7 +462,7 @@ fn a_child_on_another_machine_reports_back_to_its_parent() {
 
     touch(&s, "go");
     wait_until("the exit note", || {
-        text(&s, &parent).contains(&format!("<hc>{child} exited (exit 3). Read: hc read {child}</hc>"))
+        text(&s, &parent).contains(&format!("<qc>{child} exited (exit 3). Read: qc read {child}</qc>"))
     });
 }
 
@@ -473,27 +473,27 @@ fn a_send_from_a_plain_shell_on_another_machine_arrives_as_is() {
     wait_until("the agent reports", || get(&s, &agent)["reported"] == true);
     s.json(&["send", &agent, "hello-plain"]);
     wait_until("the text", || text(&s, &agent).contains("hello-plain"));
-    assert!(!text(&s, &agent).contains("<hc"), "a shell is not an agent: {}", text(&s, &agent));
+    assert!(!text(&s, &agent).contains("<qc"), "a shell is not an agent: {}", text(&s, &agent));
 }
 
 #[test]
 fn a_remote_templates_readiness_wait_leaves_its_child_able_to_report_back() {
     let mut rohan = Session::new();
     rohan.env.extend(
-        [("HC_READY_MS", "3000"), ("HC_STARTED_MS", "100"), ("HC_QUIET_MS", "0"), ("HC_HEARTBEAT_MS", "100")]
+        [("QC_READY_MS", "3000"), ("QC_STARTED_MS", "100"), ("QC_QUIET_MS", "0"), ("QC_HEARTBEAT_MS", "100")]
             .map(|(k, v)| (k.into(), v.into())),
     );
     let mut s = Session::new();
     s.env.push(fake_ssh(&s, &[("rohan", &rohan)]));
     s.env.extend(
-        [("HC_READY_MS", "3000"), ("HC_STARTED_MS", "0"), ("HC_QUIET_MS", "0"), ("HC_HEARTBEAT_MS", "100")]
+        [("QC_READY_MS", "3000"), ("QC_STARTED_MS", "0"), ("QC_QUIET_MS", "0"), ("QC_HEARTBEAT_MS", "100")]
             .map(|(k, v)| (k.into(), v.into())),
     );
-    let config = s.root.join("config/herdr-core/config.toml");
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     // Readiness must exceed the base call timeout, with room for normal scheduling gaps.
     std::fs::write(config, "machine_timeout = 2\n").unwrap();
-    let templates = rohan.root.join("config/herdr-core/templates");
+    let templates = rohan.root.join("config/quoterm-core/templates");
     std::fs::create_dir_all(&templates).unwrap();
     rohan.json(&["server", "start"]);
     s.json(&["machine", "add", "rohan"]);
@@ -508,7 +508,7 @@ fn a_remote_templates_readiness_wait_leaves_its_child_able_to_report_back() {
             .unwrap();
         let out = s
             .cmd()
-            .env("HC_TERMINAL_ID", &parent)
+            .env("QC_TERMINAL_ID", &parent)
             .args(["--json", "run", "--bg", "--on", "rohan", name, "task"])
             .output()
             .unwrap();
@@ -521,9 +521,9 @@ fn a_remote_templates_readiness_wait_leaves_its_child_able_to_report_back() {
         let child = started["address"].as_str().unwrap();
         let local = child.strip_prefix("rohan/").unwrap();
         let parent_there = get(&rohan, local)["parent"].as_str().unwrap().to_string();
-        let said = rohan.cmd().env("HC_TERMINAL_ID", local).args(["send", &parent_there, name]).output().unwrap();
+        let said = rohan.cmd().env("QC_TERMINAL_ID", local).args(["send", &parent_there, name]).output().unwrap();
         assert!(said.status.success(), "{}", String::from_utf8_lossy(&said.stderr));
-        wait_until("child reports back", || text(&s, &parent).contains(&format!("<hc from=\"{child}\">{name}</hc>")));
+        wait_until("child reports back", || text(&s, &parent).contains(&format!("<qc from=\"{child}\">{name}</qc>")));
     }
 }
 
@@ -534,7 +534,7 @@ fn waiting_on_children_counts_the_ones_on_other_machines() {
     let wait = |mode: &str, timeout: &str| {
         let out = s
             .cmd()
-            .env("HC_TERMINAL_ID", &parent)
+            .env("QC_TERMINAL_ID", &parent)
             .args(["--json", "wait", "--children", mode, "--timeout", timeout])
             .output()
             .unwrap();
@@ -561,7 +561,7 @@ fn a_child_ends_with_its_parent_on_another_machine_too() {
     // `--rm`: the parent is forgotten at once, but its children there still hear.
     let parent = run(&s, &["--rm", "sh", "-c", &script(&s, "r state=idle; w go")]);
     let out =
-        s.cmd().env("HC_TERMINAL_ID", &parent).args(["run", "--bg", "--on", "rohan", "sleep", "100"]).output().unwrap();
+        s.cmd().env("QC_TERMINAL_ID", &parent).args(["run", "--bg", "--on", "rohan", "sleep", "100"]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     touch(&s, "go");
     wait_until("the child there ended", || get(&rohan, "t1")["state"] == "finished");
@@ -569,7 +569,7 @@ fn a_child_ends_with_its_parent_on_another_machine_too() {
 
 #[test]
 fn a_note_made_while_the_line_is_down_arrives_when_it_is_back() {
-    let (rohan, s) = with_rohan_env(&[("HC_QUIET_MS", "0")]);
+    let (rohan, s) = with_rohan_env(&[("QC_QUIET_MS", "0")]);
     let (parent, child) = parent_with_child_on_rohan(&s, &script(&s, "r state=working; w go; exit 4"));
     std::fs::write(s.root.join("down"), "").unwrap();
     rohan.hc(&["server", "restart"]);
@@ -621,7 +621,7 @@ fn the_picker_starts_a_shell_on_another_machine() {
     v.shows("new on rohan");
     v.typed(b"on rohan\r");
     wait_until("a shell there", || addresses(&s.json(&["ls"])).contains(&"rohan/t1".to_string()));
-    v.typed(b"echo hi-from-$HC_TERMINAL_ID\r");
+    v.typed(b"echo hi-from-$QC_TERMINAL_ID\r");
     v.shows("hi-from-t1"); // rohan's t1: here it would be t2
 }
 

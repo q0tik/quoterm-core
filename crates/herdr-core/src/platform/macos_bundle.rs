@@ -4,7 +4,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const EXECUTABLE: &str = "Contents/MacOS/herdr-core";
+pub const EXECUTABLE: &str = "Contents/MacOS/qc";
+/// The bundle's folder name.
+pub const NAME: &str = "Quoterm Core.app";
 const REQUIREMENT: &str =
     "=identifier \"dev.herdr.core\" and anchor apple generic and certificate leaf[subject.OU] = \"2W9652Q7QR\"";
 /// Quoterm's releases: a Developer ID signature with the core's identifier.
@@ -17,9 +19,16 @@ pub const QUOTERM_CERTIFICATE: &str = "616cd95b6e297321dfffffe4cc2402807ed853c5"
 const LSREGISTER: &str =
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
+/// The bundle `exe` runs from: Quoterm Core.app's qc, or (installed by an
+/// older updater, until the old names go) either name for either.
 fn bundle(exe: &Path) -> Option<&Path> {
     let root = exe.parent()?.parent()?.parent()?;
-    (exe.strip_prefix(root).ok()? == Path::new(EXECUTABLE) && root.file_name()? == "Herdr Core.app").then_some(root)
+    let name = exe.file_name()?;
+    let named = |n: &str| root.file_name().is_some_and(|r| r == n);
+    (exe.parent()? == root.join("Contents/MacOS")
+        && (name == "qc" || name == crate::legacy::OLD_EXE)
+        && (named(NAME) || named(crate::legacy::OLD_BUNDLE)))
+    .then_some(root)
 }
 
 fn checked(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
@@ -196,7 +205,7 @@ fn activate(staged: &Path, active: &Path) -> io::Result<()> {
 /// reachable after an atomic rename into retained storage.
 pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::Result<()> {
     if unsafe { libc::geteuid() } == 0 {
-        return Err(io::Error::other("install Herdr Core as your user, not with sudo"));
+        return Err(io::Error::other("install Quoterm Core as your user, not with sudo"));
     }
     if dest.exists()
         && let Some(manager) = crate::client::installed_by_path(dest)
@@ -217,10 +226,17 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
     }
     let home = std::env::var_os("HOME").ok_or_else(|| io::Error::other("HOME is unset"))?;
     let home = PathBuf::from(home);
+    // An older updater's layout (the old bundle and folder names) moves first.
+    finish_rename();
+    let dest = match bundle(dest) {
+        Some(_) => dest.canonicalize().unwrap_or_else(|_| dest.to_path_buf()),
+        None => dest.to_path_buf(),
+    };
+    let dest = dest.as_path();
     let base = if let Some(root) = bundle(dest) {
         base_directory(root).to_path_buf()
     } else {
-        home.join(".local/share/herdr-core")
+        crate::legacy::home(&home.join(".local/share"))
     };
     std::fs::create_dir_all(&base)?;
     let base = base.canonicalize()?;
@@ -230,9 +246,10 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
     }
     let versions = base.join("versions");
     let current = base.join("current");
-    let legacy = base.join("Herdr Core.app");
+    // The oldest layout kept a whole bundle here; later ones a link to current.
+    let legacy = base.join(crate::legacy::OLD_BUNDLE);
     std::fs::create_dir_all(&versions)?;
-    let active = base.join("active/Herdr Core.app");
+    let active = base.join("active").join(NAME);
     std::fs::create_dir_all(active.parent().unwrap())?;
     // Keep the installed version even when no core is running. An unreadable
     // process means nothing is reclaimed, rather than risking a live bundle.
@@ -258,24 +275,30 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
     let mut entries = Vec::new();
     if bundle(dest).is_none() {
         entries.push(dest.to_path_buf());
-        let hc = dest.with_file_name("hc");
-        let ours = hc.canonicalize().ok().is_some_and(|p| dest.canonicalize().ok().as_ref() == Some(&p));
-        let on_path =
-            std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("hc").exists()));
-        if ours || (hc.symlink_metadata().is_err() && !on_path) {
-            entries.push(hc);
+        // Until the old names go: hc and herdr-core beside qc (older cores
+        // reach machines as herdr-core), each only if ours or free.
+        let on_path = |name: &str| {
+            std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).exists()))
+        };
+        let dest_now = dest.canonicalize().ok();
+        for alias in crate::legacy::OLD_COMMANDS {
+            let entry = dest.with_file_name(alias);
+            let ours = entry.canonicalize().is_ok_and(|p| p.starts_with(&base) || Some(&p) == dest_now.as_ref());
+            if ours || (entry.symlink_metadata().is_err() && !on_path(alias)) {
+                entries.push(entry);
+            }
         }
     } else if dest != active.join(EXECUTABLE) {
         // Aliases to active survive swaps; only migrate aliases from older layouts.
         let mut dirs = vec![home.join(".local/bin")];
-        if let Some(dir) = std::env::var_os("HC_INSTALL_DIR") {
+        if let Some(dir) = crate::legacy::var_os("QC_INSTALL_DIR") {
             dirs.push(PathBuf::from(dir));
         }
         if let Some(path) = std::env::var_os("PATH") {
             dirs.extend(std::env::split_paths(&path));
         }
         for dir in dirs {
-            for name in ["herdr-core", "hc"] {
+            for name in std::iter::once("qc").chain(crate::legacy::OLD_COMMANDS) {
                 let entry = dir.join(name);
                 if entry.is_symlink() && entry.canonicalize().ok().as_deref() == Some(dest) && !entries.contains(&entry)
                 {
@@ -286,7 +309,7 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
     }
     let slot = versions.join(super::random_hex());
     std::fs::create_dir(&slot)?;
-    let staged = slot.join("Herdr Core.app");
+    let staged = slot.join(NAME);
     let mut activated = false;
     let result = (|| {
         checked("/usr/bin/ditto", &[source.as_os_str(), staged.as_os_str()])?;
@@ -297,7 +320,6 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
         let mut links = Vec::new();
         for (target, entry) in std::iter::once((active.clone(), current.clone()))
             .chain(entries.into_iter().map(|entry| (current.join(EXECUTABLE), entry)))
-            .chain(legacy.symlink_metadata().is_err().then(|| (current.clone(), legacy.clone())))
         {
             if let Some(link) = Link::stage(&target, &entry)? {
                 links.push(link);
@@ -326,7 +348,7 @@ pub fn install(source: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io:
         let _ = std::fs::remove_dir_all(slot);
     }
     // LaunchServices doesn't find apps in hidden folders by itself. Unknown to
-    // it, the first Local Network prompt names `herdr-core` with Apple's generic text.
+    // it, the first Local Network prompt names `qc` with Apple's generic text.
     if result.is_ok() {
         let _ = Command::new(LSREGISTER).arg("-f").arg(&active).output();
     }
@@ -357,7 +379,7 @@ pub fn installer_startup() -> bool {
         Err(io::Error::other("expected source executable and destination entry point"))
     };
     if let Err(error) = result {
-        eprintln!("hc: bundle install failed: {error}");
+        eprintln!("qc: bundle install failed: {error}");
         std::process::exit(1);
     }
     std::process::exit(0)
@@ -383,12 +405,45 @@ fn legacy_notice_once(state: &Path, out: &mut impl std::io::Write) {
     if super::private_dir(state).is_ok()
         && std::fs::OpenOptions::new().write(true).create_new(true).open(state.join("bundle-upgrade-notice")).is_ok()
     {
-        let _ = writeln!(out, "hc: run hc update to finish installing Herdr Core");
+        let _ = writeln!(out, "qc: run qc update to finish installing Quoterm Core");
     }
 }
 
 pub fn source_is_bundle(path: &Path) -> bool {
     bundle(path).is_some()
+}
+
+/// What an older updater leaves (this build as Quoterm Core.app in
+/// ~/.local/share/herdr-core) becomes Quoterm Core.app in quoterm-core, with
+/// links at the old paths and `current` pointing at the new one. Run at a
+/// core's start and before an install; every step is safe to repeat.
+pub fn finish_rename() {
+    let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from) else { return };
+    let base = crate::legacy::home(&home.join(".local/share"));
+    let (old, new) = (base.join("active").join(crate::legacy::OLD_BUNDLE), base.join("active").join(NAME));
+    if !base.join("active").is_dir() {
+        return;
+    }
+    let moving = old.is_dir() && !old.is_symlink();
+    if let Err(error) = crate::legacy::move_leaving_link(&old, &new) {
+        eprintln!("qc: cannot rename {}: {error}", old.display());
+        return;
+    }
+    let current = base.join("current");
+    if new.is_dir()
+        && !new.is_symlink()
+        && std::fs::read_link(&current).is_ok_and(|to| to.file_name() == Some(crate::legacy::OLD_BUNDLE.as_ref()))
+    {
+        let staged = base.join(format!(".current-{}", super::random_hex()));
+        if let Err(error) = std::os::unix::fs::symlink(&new, &staged).and_then(|()| std::fs::rename(&staged, &current))
+        {
+            let _ = std::fs::remove_file(&staged);
+            eprintln!("qc: cannot point {} at {}: {error}", current.display(), new.display());
+        }
+    }
+    if moving {
+        let _ = Command::new(LSREGISTER).arg("-f").arg(&new).output();
+    }
 }
 
 #[cfg(test)]
@@ -401,7 +456,7 @@ mod tests {
         let mut out = Vec::new();
         legacy_notice_once(&state, &mut out);
         legacy_notice_once(&state, &mut out);
-        assert_eq!(out, b"hc: run hc update to finish installing Herdr Core\n");
+        assert_eq!(out, b"qc: run qc update to finish installing Quoterm Core\n");
         assert!(state.join("bundle-upgrade-notice").is_file());
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -409,15 +464,12 @@ mod tests {
     #[test]
     fn only_the_exact_bundle_executable_has_a_bundle_root() {
         assert_eq!(
-            bundle(Path::new("/share/Herdr Core.app/Contents/MacOS/herdr-core")),
-            Some(Path::new("/share/Herdr Core.app"))
+            bundle(Path::new("/share/Quoterm Core.app/Contents/MacOS/qc")),
+            Some(Path::new("/share/Quoterm Core.app"))
         );
-        for path in [
-            "/bin/herdr-core",
-            "/x.app/Contents/MacOS/herdr-core",
-            "/x/Contents/MacOS/herdr-core",
-            "/Herdr Core.app/Contents/MacOS/hc",
-        ] {
+        for path in
+            ["/bin/qc", "/x.app/Contents/MacOS/qc", "/x/Contents/MacOS/qc", "/Quoterm Core.app/Contents/MacOS/hc"]
+        {
             assert!(bundle(Path::new(path)).is_none(), "{path}");
         }
     }
@@ -493,7 +545,7 @@ distinguished_name=dn
 prompt=no
 x509_extensions=ext
 [dn]
-CN=hc test signing
+CN=qc test signing
 [ext]
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature
@@ -529,9 +581,9 @@ done
     #[test]
     fn bundle_base_is_shared_by_active_retained_and_legacy_paths() {
         for path in [
-            "/share/core/active/Herdr Core.app",
-            "/share/core/versions/123/Herdr Core.app",
-            "/share/core/Herdr Core.app",
+            "/share/core/active/Quoterm Core.app",
+            "/share/core/versions/123/Quoterm Core.app",
+            "/share/core/Quoterm Core.app",
         ] {
             assert_eq!(base_directory(Path::new(path)), Path::new("/share/core"));
         }
@@ -541,15 +593,15 @@ done
     fn atomic_activation_preserves_old_inodes_and_recovers_interrupted_slots() {
         use std::os::unix::fs::MetadataExt;
         let root = std::env::temp_dir().join(format!("hc-activation-{}", super::super::random_hex()));
-        let active = root.join("active/Herdr Core.app");
+        let active = root.join("active/Quoterm Core.app");
         let versions = root.join("versions");
-        let first = versions.join("first/Herdr Core.app");
+        let first = versions.join("first/Quoterm Core.app");
         std::fs::create_dir_all(&first).unwrap();
         std::fs::create_dir_all(active.parent().unwrap()).unwrap();
         std::fs::write(first.join("image"), "A").unwrap();
         activate(&first, &active).unwrap();
         let inode = std::fs::metadata(active.join("image")).unwrap().ino();
-        let second = versions.join("second/Herdr Core.app");
+        let second = versions.join("second/Quoterm Core.app");
         std::fs::create_dir_all(&second).unwrap();
         std::fs::write(second.join("image"), "B").unwrap();
         activate(&second, &active).unwrap();
@@ -572,9 +624,9 @@ done
     #[test]
     fn reclaim_keeps_live_bundles_and_removes_unused_ones() {
         let root = std::env::temp_dir().join(format!("hc-previous-{}", super::super::random_hex()));
-        let active = root.join("active/Herdr Core.app/Contents/MacOS");
+        let active = root.join("active/Quoterm Core.app/Contents/MacOS");
         std::fs::create_dir_all(&active).unwrap();
-        std::fs::create_dir_all(root.join("unused/Herdr Core.app")).unwrap();
+        std::fs::create_dir_all(root.join("unused/Quoterm Core.app")).unwrap();
         reclaim(&root, Ok(vec![active.join("herdr-core")])).unwrap();
         assert!(active.exists());
         assert!(!root.join("unused").exists());

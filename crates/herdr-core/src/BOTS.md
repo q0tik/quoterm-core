@@ -2,7 +2,7 @@
 # Bots: agents with an address, woken by mail, asleep when quiet
 
 A bot is a template with a mailbox: a folder `bots/<id>/` beside
-`templates/` in the config home (`~/.config/herdr-core/bots/cto/`). Its
+`templates/` in the config home (`~/.config/quoterm-core/bots/cto/`). Its
 `bot.md` is read fresh on every use, in the template format: `name` (shown),
 `description`, `command` (run by `sh -c`), `cwd` (default: the bot's folder;
 `~` works), `ready`, `submit`, `stop`, `paste_gap_ms`, and `paused: yes` to
@@ -15,28 +15,28 @@ address, `bot:cto#th12`, led by at most one terminal at a time.
 | Kind | How many | Opened by |
 |---|---|---|
 | `direct` | one per bot | the owner writing to `bot:cto` |
-| `task` | one per item | `hc item add` from a bot's conversation, or the owner's "new task" |
+| `task` | one per item | `qc item add` from a bot's conversation, or the owner's "new task" |
 | `routine` | one per routine | its first run |
-| `ask` | one per request | another agent: `hc mail send bot:cto "…" --new` |
+| `ask` | one per request | another agent: `qc mail send bot:cto "…" --new` |
 
 ## When you lead a conversation
 
 A fresh agent starts with the bot's body and a tag naming its conversation:
 
 ```text
-<hc conversation="bot:cto#th13" kind="task" item="i13" show="hc item show i13" history="hc mail ls --thread th13">…</hc>
+<qc conversation="bot:cto#th13" kind="task" item="i13" show="qc item show i13" history="qc mail ls --thread th13">…</qc>
 ```
 
-`HC_BOT`, `HC_BOT_DIR` and `HC_CONV` say the same in your environment, and
+`QC_BOT`, `QC_BOT_DIR` and `QC_CONV` say the same in your environment, and
 the terminal has labels `bot`, `conv`, `kind`. Mail to your conversation is
-typed into you as usual; answer it with `hc mail reply`. Mail you send without
+typed into you as usual; answer it with `qc mail reply`. Mail you send without
 `--in` stays in your conversation. Its history is in the mail
-(`hc mail ls --thread th13`), not in your memory: a woken agent may be new.
+(`qc mail ls --thread th13`), not in your memory: a woken agent may be new.
 
 ## Sleep and waking
 
 - A conversation other than `direct` sleeps after 30 minutes `idle` or
-  `done` with no mail waiting and no live terminal it started (`hc run`
+  `done` with no mail waiting and no live terminal it started (`qc run`
   children end with their parent, so a parent with workers stays up). Before
   its terminal ends, the core keeps the resume command its agent reported
   (OSC 7577) in the thread.
@@ -84,31 +84,31 @@ Audit the process: what is stuck, what closed, what repeats. Answer this message
 
 Each run is a message from the owner into the routine's own conversation
 (`kind=routine`, labels `bot`, `kind`, `routine`), never `direct`. The agent
-answers it with `hc mail reply <id>`. That conversation is the history: every
+answers it with `qc mail reply <id>`. That conversation is the history: every
 run with its state and answer, every skip as a read notice from `mail`
 (`routine skipped (missed|check|paused): …`), every failed start as an unread
 one (`routine failed: …`). A routine never seen to run counts from when its file
 was last written.
 
-`hc routines [--bot cto]` lists them with `next_ms` and `last`; `hc routines run
+`qc routines [--bot cto]` lists them with `next_ms` and `last`; `qc routines run
 cto/weekly-audit` runs one now. Events: `routine` with `{routine, thread,
 message, skipped}`.
 
-So routines run after a reboot with the app closed, `hc routines login on`
-(macOS) installs a LaunchAgent (`dev.herdr.core.<session>.login`) that runs
-`hc connect` at login: the app's own way in, which starts the core with the
+So routines run after a reboot with the app closed, `qc routines login on`
+(macOS) installs a LaunchAgent (`tech.quot.core.<session>.login`) that runs
+`qc connect` at login: the app's own way in, which starts the core with the
 login's environment if none answers. `off` removes it, `status` shows it,
 `--dry-run` shows the plist and the launchctl commands without changing anything.
 
 ## Commands
 
 ```sh
-hc bots                      # every bot, its conversations and their state
-hc bots show cto --json      # one bot, with its routines
-hc bots wake cto th13        # start its terminal now
-hc bots restart cto th13     # a fresh agent, no resume
-hc bots restart cto th7      # on direct: a new direct conversation, th7 archived
-                             # (its agent is told: previous="hc mail ls --thread th7")
+qc bots                      # every bot, its conversations and their state
+qc bots show cto --json      # one bot, with its routines
+qc bots wake cto th13        # start its terminal now
+qc bots restart cto th13     # a fresh agent, no resume
+qc bots restart cto th7      # on direct: a new direct conversation, th7 archived
+                             # (its agent is told: previous="qc mail ls --thread th7")
 ```
 
 `state`: `live`, `asleep`, `waking`, `busy` (no room yet), `paused`.

@@ -7,7 +7,7 @@ Templates do not install agents or configure their status reporting.
 
 ## Make a reviewer
 
-Save this as `~/.config/herdr-core/templates/reviewer.md` on Linux or macOS:
+Save this as `~/.config/quoterm-core/templates/reviewer.md` on Linux or macOS:
 
 ```markdown
 ---
@@ -17,27 +17,27 @@ command: pi
 You are a focused review agent. Read the code before giving findings.
 Do not edit files or start other agents.
 Report bugs with file paths, lines, and a short reason.
-A task that came by mail (tagged <hc mail="…" reply="…">) is answered only with the command in its reply attribute (hc mail reply m42 "…"), never as text on screen and never with hc send.
-A task a parent typed in without mail: report back with hc send.
-Work the owner should see is an item (hc item add); questions to the owner go with hc item ask, never as text on screen.
+A task that came by mail (tagged <qc mail="…" reply="…">) is answered only with the command in its reply attribute (qc mail reply m42 "…"), never as text on screen and never with qc send.
+A task a parent typed in without mail: report back with qc send.
+Work the owner should see is an item (qc item add); questions to the owner go with qc item ask, never as text on screen.
 ```
 
 The mail line lets an agent answer in the conversation the task came from
-(`hc mail`, see `hc --skill`). Without it, agents tend to answer on their screen.
+(`qc mail`, see `qc --skill`). Without it, agents tend to answer on their screen.
 
 Use an installed interactive agent command. Put model choices and other agent options in that command.
-On Windows, templates live under `%APPDATA%\herdr-core\templates` by default.
+On Windows, templates live under `%APPDATA%\quoterm-core\templates` by default.
 Setting `XDG_CONFIG_HOME` changes the config home on either platform.
 
 ```sh
-hc templates
-hc run --bg --name review --cwd /path/to/repo reviewer "Review src/x.rs only."
-hc read review --lines 100
-hc send review "Recheck the error path."
+qc templates
+qc run --bg --name review --cwd /path/to/repo reviewer "Review src/x.rs only."
+qc read review --lines 100
+qc send review "Recheck the error path."
 ```
 
 Use background mode for agents so their screen does not stream into your caller's output.
-You can still attach and take over with `hc attach review`.
+You can still attach and take over with `qc attach review`.
 
 ## File format
 
@@ -87,7 +87,7 @@ Stay within the assigned files. Ask when blocked.
 
 Quiet output is not proof that an agent is ready. Use this only when you know its startup flow.
 It does not give the program an agent status; core still never guesses status from the screen.
-See `hc keys --help` for key notation and `hc --skill` for the delegation workflow.
+See `qc keys --help` for key notation and `qc --skill` for the delegation workflow.
 
 When a terminal is launched on another machine, that machine resolves the template and runs its command.
 Put the template and agent there first.

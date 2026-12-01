@@ -6,7 +6,7 @@ mod common;
 use common::*;
 
 fn routine(s: &Session, bot: &str, name: &str, text: &str) {
-    let dir = s.root.join("config/herdr-core/bots").join(bot).join("routines");
+    let dir = s.root.join("config/quoterm-core/bots").join(bot).join("routines");
     std::fs::create_dir_all(&dir).unwrap();
     let bot_md = format!("---\nname: {bot}\ncommand: sh\n---\nYou are {bot}.\n");
     std::fs::write(dir.parent().unwrap().join("bot.md"), bot_md).unwrap();
@@ -21,7 +21,7 @@ fn the_help_says_runs_go_to_the_routines_own_conversation_answered_by_reply() {
         "routines/<name>.md",
         "own conversation",
         "never direct",
-        "hc mail reply <id>",
+        "qc mail reply <id>",
         "last.failed",
         "login on|off|status",
     ] {
@@ -71,7 +71,7 @@ fn routines_are_listed_from_the_bots_folders() {
 fn the_login_agent_dry_run_shows_it_and_changes_nothing() {
     let s = Session::new();
     let on = s.json(&["routines", "login", "on", "--dry-run"]);
-    let plist = s.root.join("Library/LaunchAgents/dev.herdr.core.test.login.plist");
+    let plist = s.root.join("Library/LaunchAgents/tech.quot.core.test.login.plist");
     assert_eq!(on["plist"], plist.display().to_string());
     assert_eq!(
         (on["installed"].as_bool(), on["loaded"].as_bool(), on["dry_run"].as_bool()),
@@ -81,7 +81,7 @@ fn the_login_agent_dry_run_shows_it_and_changes_nothing() {
     for part in [
         "<key>RunAtLoad</key><true/>",
         "<string>connect</string></array>",
-        "<key>HC_SESSION</key><string>test</string>",
+        "<key>QC_SESSION</key><string>test</string>",
         "<key>LimitLoadToSessionType</key><string>Aqua</string>",
     ] {
         assert!(contents.contains(part), "{part} missing in {contents}");
@@ -112,7 +112,7 @@ fn iso_ago(ago: std::time::Duration) -> String {
 
 /// Written two hours ago: a routine never seen to run counts from then.
 fn written_long_ago(s: &Session, bot: &str, name: &str) {
-    let path = s.root.join("config/herdr-core/bots").join(bot).join("routines").join(format!("{name}.md"));
+    let path = s.root.join("config/quoterm-core/bots").join(bot).join("routines").join(format!("{name}.md"));
     let file = std::fs::File::options().write(true).open(path).unwrap();
     file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(7200)).unwrap();
 }
@@ -180,14 +180,14 @@ fn a_due_routine_runs_in_its_own_conversation_and_a_late_one_is_noted_there() {
 const AGENT: &str = r#"#!/bin/sh
 r() { printf '\033]7501;%s\033\\' "$1"; }
 stty -echo
-echo "started conv=$HC_CONV"
+echo "started conv=$QC_CONV"
 r state=idle
 while read -r l; do r state=working; echo "got:$l"; r state=idle; done
 "#;
 
 fn as_(s: &Session, t: &str, args: &[&str]) -> serde_json::Value {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
-    assert!(out.status.success(), "{t}: hc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    assert!(out.status.success(), "{t}: qc {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
@@ -207,8 +207,8 @@ fn led_by(s: &Session, thread: &str, run: &str) -> String {
 #[test]
 fn a_routine_wakes_its_own_conversation_and_the_answer_stays_there() {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    s.env.push(("HC_STARTED_MS".into(), "1000".into()));
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    s.env.push(("QC_STARTED_MS".into(), "1000".into()));
     let agent = executable(&s, AGENT);
     routine(
         &s,
@@ -217,7 +217,7 @@ fn a_routine_wakes_its_own_conversation_and_the_answer_stays_there() {
         &format!("---\nonce: {}\nnotify: never\n---\nПроведи аудит.\n", iso_ago(std::time::Duration::from_secs(1800))),
     );
     std::fs::write(
-        s.root.join("config/herdr-core/bots/cto/bot.md"),
+        s.root.join("config/quoterm-core/bots/cto/bot.md"),
         format!("---\nname: [CTO] Bot\ncommand: {agent}\n---\nYou are bot cto.\n"),
     )
     .unwrap();

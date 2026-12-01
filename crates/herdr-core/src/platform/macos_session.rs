@@ -38,7 +38,7 @@ pub fn current() -> Option<LoginSession> {
         let audit = match audit() {
             Ok(audit) if ![0, u32::MAX].contains(&audit.session) => audit,
             result => {
-                eprintln!("hc: login session identity unavailable: {:?}", result.err());
+                eprintln!("qc: login session identity unavailable: {:?}", result.err());
                 return None;
             }
         };
@@ -88,7 +88,7 @@ fn repair(paths: &Paths, local: LoginSession) -> Result<super::Stream, RpcError>
             break;
         }
         repairs += 1;
-        eprintln!("hc: refreshing core after a new macOS login");
+        eprintln!("qc: refreshing core after a new macOS login");
         // Set before the request; if the old core already closed, the read below ends at once.
         let _ = control.set_read_timeout(Some(Duration::from_secs(30)));
         let requested = client::call(&control, "server.restart", serde_json::json!({}));
@@ -105,7 +105,7 @@ fn repair(paths: &Paths, local: LoginSession) -> Result<super::Stream, RpcError>
     Err(RpcError::new(
         "unavailable",
         "the core still belongs to an earlier macOS login",
-        "retry from Herdr or a terminal in the current login; existing terminals were kept",
+        "retry from Quoterm or a terminal in the current login; existing terminals were kept",
     ))
 }
 

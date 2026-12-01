@@ -1,7 +1,7 @@
 //! An update never breaks anything: terminals started by the previous release
 //! keep running, stay readable and typeable after the swap, and machines on
 //! different releases keep talking. Needs the previous release's binary in
-//! HC_OLD_BIN (scripts/upgrade-test.sh builds it); skipped without one.
+//! QC_OLD_BIN (scripts/upgrade-test.sh builds it); skipped without one.
 
 #![cfg(unix)] // Windows: tests/windows.rs
 
@@ -12,12 +12,12 @@ use serde_json::Value;
 
 #[test]
 fn draft_handover_works_with_a_previous_core_in_both_directions() {
-    let Some(old) = std::env::var_os("HC_OLD_BIN").map(std::path::PathBuf::from) else {
-        eprintln!("skipped: no HC_OLD_BIN (run scripts/upgrade-test.sh <previous release>)");
+    let Some(old) = std::env::var_os("QC_OLD_BIN").map(std::path::PathBuf::from) else {
+        eprintln!("skipped: no QC_OLD_BIN (run scripts/upgrade-test.sh <previous release>)");
         return;
     };
     let mut s = Session::new();
-    s.env.extend([("HC_QUIET_MS".into(), "0".into()), ("HC_DRAFT_MS".into(), "60000".into())]);
+    s.env.extend([("QC_QUIET_MS".into(), "0".into()), ("QC_DRAFT_MS".into(), "60000".into())]);
     install(&mut s, std::path::Path::new(BIN));
     let t = start(&s, &["sh", "-c", BYTES]);
     let mut person = common::framed::Viewer::attach(&s, &t, 80, 24, serde_json::json!({}));
@@ -37,24 +37,24 @@ fn draft_handover_works_with_a_previous_core_in_both_directions() {
 
 #[test]
 fn an_old_retained_holder_restores_the_new_cores_environment_after_raw_restart() {
-    let Some(old) = std::env::var_os("HC_OLD_BIN").map(std::path::PathBuf::from) else {
-        eprintln!("skipped: no HC_OLD_BIN (run scripts/upgrade-test.sh <previous release>)");
+    let Some(old) = std::env::var_os("QC_OLD_BIN").map(std::path::PathBuf::from) else {
+        eprintln!("skipped: no QC_OLD_BIN (run scripts/upgrade-test.sh <previous release>)");
         return;
     };
     let mut s = Session::new();
-    s.env.push(("HC_RESTART_VALUE".into(), "old-holder".into()));
-    s.env.push(("HC_HOLDER_GRACE_MS".into(), "100".into()));
+    s.env.push(("QC_RESTART_VALUE".into(), "old-holder".into()));
+    s.env.push(("QC_HOLDER_GRACE_MS".into(), "100".into()));
     install(&mut s, &old);
     let terminal = start(&s, &["sh", "-c", "echo ready; while read line; do echo got-$line; done"]);
     says(&s, &terminal, "ready");
     install(&mut s, std::path::Path::new(BIN));
-    s.env.retain(|(key, _)| key != "HC_RESTART_VALUE");
-    s.env.push(("HC_RESTART_VALUE".into(), "saved-core".into()));
+    s.env.retain(|(key, _)| key != "QC_RESTART_VALUE");
+    s.env.push(("QC_RESTART_VALUE".into(), "saved-core".into()));
     let pid = s.json(&["server", "restart"])["pid"].clone();
     // A previous release that saves its environment hands "old-holder" on;
     // older ones give the new core the updater's "saved-core". Either way, the
     // raw restart below must keep what this core has now.
-    let before = s.hc(&["exec", "printf '%s' \"$HC_RESTART_VALUE\""]);
+    let before = s.hc(&["exec", "printf '%s' \"$QC_RESTART_VALUE\""]);
     assert!(before.status.success(), "{before:?}");
     let expected = String::from_utf8_lossy(&before.stdout).into_owned();
     let reply = s.connect().call(1, "server.restart", serde_json::json!({}));
@@ -65,7 +65,7 @@ fn an_old_retained_holder_restores_the_new_cores_environment_after_raw_restart()
         herdr_core::client::call(&stream, "server.status", serde_json::json!({}))
             .is_ok_and(|status| status["pid"] != pid)
     });
-    let out = s.hc(&["exec", "printf '%s' \"$HC_RESTART_VALUE\""]);
+    let out = s.hc(&["exec", "printf '%s' \"$QC_RESTART_VALUE\""]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), expected);
     s.json(&["send", &terminal, "after"]);
@@ -76,13 +76,13 @@ fn an_old_retained_holder_restores_the_new_cores_environment_after_raw_restart()
 fn install(s: &mut Session, bin: &std::path::Path) {
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    let tmp = dir.join("herdr-core.new");
+    let tmp = dir.join("qc.new");
     std::fs::copy(bin, &tmp).unwrap();
     std::fs::rename(&tmp, dir.join("herdr-core")).unwrap();
     s.bin = dir.join("herdr-core");
 }
 
-/// `hc run` as the old release starts things: it returned at once (no --bg then).
+/// `qc run` as the old release starts things: it returned at once (no --bg then).
 fn start(s: &Session, args: &[&str]) -> String {
     let bg = String::from_utf8(s.hc(&["run", "--help"]).stdout).unwrap().contains("--bg");
     let run: &[&str] = if bg { &["run", "--bg"] } else { &["run"] };
@@ -98,7 +98,7 @@ fn says(s: &Session, t: &str, what: &str) {
 fn a_materialized_or_replaced_executable_can_start_its_first_holder() {
     for retain_old in [true, false] {
         let mut s = Session::new();
-        s.env.push(("HC_HOLDER_GRACE_MS".into(), "100".into()));
+        s.env.push(("QC_HOLDER_GRACE_MS".into(), "100".into()));
         install(&mut s, std::path::Path::new(BIN));
         let pid = s.json(&["server", "status"])["pid"].clone();
         if retain_old {
@@ -129,8 +129,8 @@ fn a_materialized_or_replaced_executable_can_start_its_first_holder() {
 
 #[test]
 fn an_update_keeps_terminals_and_machines_running() {
-    let Some(old) = std::env::var_os("HC_OLD_BIN").map(std::path::PathBuf::from) else {
-        eprintln!("skipped: no HC_OLD_BIN (run scripts/upgrade-test.sh <previous release>)");
+    let Some(old) = std::env::var_os("QC_OLD_BIN").map(std::path::PathBuf::from) else {
+        eprintln!("skipped: no QC_OLD_BIN (run scripts/upgrade-test.sh <previous release>)");
         return;
     };
     let new = std::path::PathBuf::from(BIN);
@@ -176,7 +176,7 @@ fn an_update_keeps_terminals_and_machines_running() {
         if !String::from_utf8(rohan.hc(&["run", "--help"]).stdout).unwrap().contains("--bg") {
             let out = String::from_utf8(s.hc(&["run", "--on", "rohan", "echo there"]).stdout).unwrap();
             assert!(
-                out.contains("not waited on") && out.contains("hc machine update rohan"),
+                out.contains("not waited on") && out.contains("qc machine update rohan"),
                 "an older side's run is named: {out}"
             );
         }

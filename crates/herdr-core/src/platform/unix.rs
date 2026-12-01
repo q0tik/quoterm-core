@@ -37,7 +37,7 @@ pub fn check_via(_target: &str) -> io::Result<()> {
 }
 
 pub fn via_add_hint(target: &str) -> String {
-    format!("hc machine add --via '{}' --name <name>", target.replace('\'', r"'\''"))
+    format!("qc machine add --via '{}' --name <name>", target.replace('\'', r"'\''"))
 }
 
 pub fn via_command(target: &str, line: &str) -> io::Result<Command> {
@@ -158,7 +158,7 @@ pub fn endpoints(state: &Path) -> (PathBuf, String) {
         .map(PathBuf::from)
         // Logins without XDG_RUNTIME_DIR (some ssh setups) must still find the core.
         .or_else(|| Some(PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() }))).filter(|p| p.is_dir()));
-    (run.map_or_else(|| state.to_path_buf(), |run| run.join("herdr-core")), String::new())
+    (run.map_or_else(|| state.to_path_buf(), |run| crate::legacy::home(&run)), String::new())
 }
 
 /// A directory only this user can enter.
@@ -227,6 +227,43 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
     if result == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+/// Trades two directory entries in one step. `Unsupported` where the
+/// filesystem can't (some network and overlay filesystems).
+pub fn exchange(a: &Path, b: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let a = CString::new(a.as_os_str().as_bytes())?;
+    let b = CString::new(b.as_os_str().as_bytes())?;
+    #[cfg(not(target_os = "macos"))]
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    #[cfg(target_os = "macos")]
+    let result =
+        unsafe { libc::renameatx_np(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_SWAP) };
+    match result {
+        0 => Ok(()),
+        _ => match io::Error::last_os_error() {
+            e if matches!(e.raw_os_error(), Some(libc::EINVAL | libc::ENOTSUP | libc::ENOSYS)) => {
+                Err(io::Error::new(io::ErrorKind::Unsupported, e))
+            }
+            e => Err(e),
+        },
+    }
+}
+
+/// A symbolic link at `at` to `target` (a folder when `dir`: only Windows asks).
+pub fn link(target: &Path, at: &Path, _dir: bool) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, at)
 }
 
 /// Takes the lock on `file` unless someone else holds it.
@@ -305,7 +342,7 @@ pub fn spawn_detached(mut cmd: Command, log: std::fs::File, clean: bool) -> io::
     Ok(())
 }
 
-/// Puts the hc at `from` where `dest` is: a copy beside it that `works`,
+/// Puts the qc at `from` where `dest` is: a copy beside it that `works`,
 /// then renamed over it (InvalidData: the copy doesn't run).
 pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::Result<()> {
     #[cfg(target_os = "macos")]
@@ -320,7 +357,7 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
             ));
         }
     }
-    let tmp = dest.with_file_name(format!(".herdr-core.new.{}", std::process::id()));
+    let tmp = dest.with_file_name(format!(".qc.new.{}", std::process::id()));
     let staged = std::fs::copy(from, &tmp).and_then(|_| make_executable(&tmp));
     if staged.is_err() || !works(&tmp) {
         let _ = std::fs::remove_file(&tmp);

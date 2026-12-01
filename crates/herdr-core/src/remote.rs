@@ -162,9 +162,9 @@ impl Line {
                     "unavailable",
                     format!("{machine} didn't answer within {} s", deadline.as_secs()),
                     if method == "terminal.send" {
-                        "it may still have been typed; check with hc read before retrying"
+                        "it may still have been typed; check with qc read before retrying"
                     } else {
-                        "it may be busy or stuck; hc machine ls shows its line"
+                        "it may be busy or stuck; qc machine ls shows its line"
                     },
                 )
             })?,
@@ -200,7 +200,7 @@ pub enum LineState {
     NeedsLogin {
         since_ms: u64,
     },
-    /// Its hc speaks another protocol generation.
+    /// Its qc speaks another protocol generation.
     NeedsUpdate {
         since_ms: u64,
     },
@@ -236,7 +236,7 @@ pub fn view(st: &State, m: &Machine) -> MachineView {
 }
 
 fn reconnect_max() -> Duration {
-    Duration::from_millis(std::env::var("HC_RECONNECT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000))
+    Duration::from_millis(crate::legacy::var("QC_RECONNECT_MS").and_then(|v| v.parse().ok()).unwrap_or(30_000))
 }
 
 /// Keeps the line to every added machine up.
@@ -934,20 +934,20 @@ async fn line(core: &Core, m: &Machine) -> Result<Arc<Line>, RpcError> {
             "unavailable",
             format!("{} needs a login typed by a person", m.name),
             if cfg!(windows) {
-                format!("set up its SSH keys, then: hc machine login {}", m.name)
+                format!("set up its SSH keys, then: qc machine login {}", m.name)
             } else {
-                format!("in a terminal: hc machine login {}", m.name)
+                format!("in a terminal: qc machine login {}", m.name)
             },
         )),
         Some(LineState::NeedsUpdate { .. }) => Err(RpcError::new(
             "needs_update",
-            format!("{}'s hc speaks another protocol generation", m.name),
-            format!("hc machine update {}", m.name),
+            format!("{}'s qc speaks another protocol generation", m.name),
+            format!("qc machine update {}", m.name),
         )),
         Some(LineState::Unreachable { why, .. }) => Err(RpcError::new(
             "unavailable",
             format!("{} is unreachable: {why}", m.name),
-            "hc machine ls shows when it comes back",
+            "qc machine ls shows when it comes back",
         )),
         _ => Err(RpcError::new("unavailable", format!("still connecting to {}", m.name), "try again in a moment")),
     }

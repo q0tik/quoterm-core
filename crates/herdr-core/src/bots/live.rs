@@ -15,9 +15,9 @@ use std::time::Duration;
 /// How often the task looks even when nothing asks it to.
 const TICK: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 
-/// `HC_BOT_SLEEP_MS` / `HC_BOT_EVICT_MS` shorten the waits (tests).
+/// `QC_BOT_SLEEP_MS` / `QC_BOT_EVICT_MS` shorten the waits (tests).
 fn ms(var: &str, default: u64) -> u64 {
-    std::env::var(var).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    crate::legacy::var(var).and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
 /// One bot conversation as the book has it.
@@ -101,7 +101,7 @@ pub(crate) async fn tick(core: &Arc<Core>) {
         }
     }
     let now = now_ms();
-    for thread in super::sleepers(&leads(core, &convs, None), now, ms("HC_BOT_SLEEP_MS", super::SLEEP_AFTER_MS)) {
+    for thread in super::sleepers(&leads(core, &convs, None), now, ms("QC_BOT_SLEEP_MS", super::SLEEP_AFTER_MS)) {
         if let Some(c) = convs.iter().find(|c| c.thread == thread) {
             sleep(core, c).await;
         }
@@ -246,7 +246,7 @@ pub(crate) async fn wake_one(core: &Arc<Core>, c: &Conv, fresh: bool) -> Result<
         set_why(core, &conversation, Some("waking"));
         return Ok(());
     }
-    let bot = super::read(&core.paths, &c.bot).map_err(|e| RpcError::new("invalid_bot", e, "see hc bots"))?;
+    let bot = super::read(&core.paths, &c.bot).map_err(|e| RpcError::new("invalid_bot", e, "see qc bots"))?;
     if bot.paused {
         set_why(core, &conversation, Some("paused"));
         return Ok(());
@@ -256,7 +256,7 @@ pub(crate) async fn wake_one(core: &Arc<Core>, c: &Conv, fresh: bool) -> Result<
         &leads(core, &convs, Some(&c.bot)),
         &c.kind,
         now_ms(),
-        ms("HC_BOT_EVICT_MS", super::EVICT_AFTER_MS),
+        ms("QC_BOT_EVICT_MS", super::EVICT_AFTER_MS),
     ) {
         Room::Free => {}
         Room::Evict(thread) => {
@@ -279,13 +279,19 @@ pub(crate) async fn wake_one(core: &Arc<Core>, c: &Conv, fresh: bool) -> Result<
         None => (vec!["sh".into(), "-c".into(), bot.template.command.clone()], bot.cwd.display().to_string()),
     };
     let dir = super::dir(&core.paths).join(&c.bot);
-    let params = json!({
+    let mut params = json!({
         "argv": argv,
         "cwd": cwd,
         "no_parent": true,
         "labels": {"bot": c.bot, "conv": c.thread, "kind": c.kind},
-        "env": {"HC_BOT": c.bot, "HC_BOT_DIR": dir.display().to_string(), "HC_CONV": c.thread},
     });
+    for (name, value) in
+        [("QC_BOT", c.bot.clone()), ("QC_BOT_DIR", dir.display().to_string()), ("QC_CONV", c.thread.clone())]
+    {
+        for key in crate::legacy::both(name) {
+            params["env"][key] = value.clone().into();
+        }
+    }
     let call = crate::api::Call { core, conn: None, plain: None };
     let started = Box::pin(crate::api::dispatch(&call, "terminal.run", params)).await;
     let started = match started {
@@ -330,7 +336,7 @@ pub(crate) async fn wake_one(core: &Arc<Core>, c: &Conv, fresh: bool) -> Result<
 fn introduction(core: &Core, c: &Conv) -> String {
     let thread = core.mail.read(|book| book.thread(&c.thread).cloned());
     let attr = |k: &str| thread.as_ref().and_then(|t: &Thread| t.labels.get(k).cloned());
-    let mut tag = format!("<hc conversation=\"{}\" kind=\"{}\"", address(&c.bot, &c.thread), c.kind);
+    let mut tag = format!("<qc conversation=\"{}\" kind=\"{}\"", address(&c.bot, &c.thread), c.kind);
     if let Some(item) = attr("item") {
         tag.push_str(&format!(" item=\"{item}\" show=\"{} item show {item}\"", crate::mail::CLI));
     }
@@ -352,7 +358,7 @@ fn introduction(core: &Core, c: &Conv) -> String {
     }
     format!(
         "{tag} history=\"{} mail ls --thread {}\">You lead this conversation. Its mail is typed in here; \
-         answer each message with {} mail reply.</hc>",
+         answer each message with {} mail reply.</qc>",
         crate::mail::CLI,
         c.thread,
         crate::mail::CLI
@@ -363,10 +369,10 @@ fn introduction(core: &Core, c: &Conv) -> String {
 /// written (step 2, items), so the item can name it.
 pub fn open_task(core: &Arc<Core>, bot: &str) -> Result<Thread, RpcError> {
     if !super::known(&core.lock(), bot) {
-        return Err(RpcError::new("not_found", format!("no bot {bot:?}"), "see hc bots"));
+        return Err(RpcError::new("not_found", format!("no bot {bot:?}"), "see qc bots"));
     }
     // Read fresh: a bot made or broken since the last round.
-    super::read(&core.paths, bot).map_err(|e| RpcError::new("invalid_bot", format!("{bot}: {e}"), "see hc bots"))?;
+    super::read(&core.paths, bot).map_err(|e| RpcError::new("invalid_bot", format!("{bot}: {e}"), "see qc bots"))?;
     let route =
         crate::mail::live::ThreadRoute { bot: bot.into(), kind: "task".into(), item: None, routine: None, from: None };
     crate::mail::live::open_thread(core, route)

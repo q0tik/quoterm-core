@@ -27,7 +27,7 @@ pub struct MailSendParams {
     #[arg(long)]
     #[serde(default)]
     pub new: bool,
-    /// Who sends (`HC_TERMINAL_ID` of an agent; anyone else is the owner).
+    /// Who sends (`QC_TERMINAL_ID` of an agent; anyone else is the owner).
     #[arg(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller: Option<String>,

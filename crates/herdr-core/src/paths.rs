@@ -5,7 +5,7 @@ use crate::rpc::RpcError;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// Where one core keeps its socket and state. `HC_SESSION` names an isolated core.
+/// Where one core keeps its socket and state. `QC_SESSION` names an isolated core.
 pub struct Paths {
     pub socket: PathBuf,
     pub holder_socket: PathBuf,
@@ -15,17 +15,18 @@ pub struct Paths {
 
 impl Paths {
     pub fn from_env() -> Result<Paths, RpcError> {
-        let session = session(std::env::var("HC_SESSION").ok())?;
+        let session = session(crate::legacy::var("QC_SESSION"))?;
         let xdg = |var: &str, fallback: PathBuf| {
             std::env::var_os(var).filter(|v| !v.is_empty()).map_or(fallback, PathBuf::from)
         };
         let (state_home, config_home) = crate::platform::data_dirs();
-        let state = xdg("XDG_STATE_HOME", state_home).join("herdr-core").join(&session);
-        let config = xdg("XDG_CONFIG_HOME", config_home).join("herdr-core").join("config.toml");
+        // quoterm-core under each home: an older release's herdr-core is moved there first.
+        let state = crate::legacy::home(&xdg("XDG_STATE_HOME", state_home)).join(&session);
+        let config = crate::legacy::home(&xdg("XDG_CONFIG_HOME", config_home)).join("config.toml");
         // Where sockets go (Windows: the named pipe namespace), and their name prefix.
         let (run, prefix) = crate::platform::endpoints(&state);
-        // HC_SOCKET, else `socket` in config, else the runtime dir. The holder sits beside it.
-        let chosen = std::env::var_os("HC_SOCKET")
+        // QC_SOCKET, else `socket` in config, else the runtime dir. The holder sits beside it.
+        let chosen = crate::legacy::var_os("QC_SOCKET")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| crate::config::load(&config).ok()?.socket.map(PathBuf::from));
@@ -42,7 +43,7 @@ impl Paths {
                 format!(
                     "the socket path for session {session:?} is too long here ({longest} bytes; this system allows {max})"
                 ),
-                "use a shorter HC_SESSION (or socket in the config)",
+                "use a shorter QC_SESSION (or socket in the config)",
             ));
         }
         Ok(Paths { socket, holder_socket, config, state })
@@ -87,7 +88,7 @@ fn session(raw: Option<String>) -> Result<String, RpcError> {
     if name == "." || name == ".." || name.chars().any(|c| c.is_control() || r#"/\:*?"<>|"#.contains(c)) {
         return Err(RpcError::new(
             "usage",
-            format!("HC_SESSION {name:?} can't be a folder name"),
+            format!("QC_SESSION {name:?} can't be a folder name"),
             "use letters, digits, - _ .",
         ));
     }

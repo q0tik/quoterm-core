@@ -7,19 +7,19 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 type Disclaim = unsafe extern "C" fn(*mut libc::posix_spawnattr_t, libc::c_int) -> libc::c_int;
-const MARKER: &str = "_HC_RESPONSIBLE_PID";
+const MARKER: &str = "_QC_RESPONSIBLE_PID";
 
 pub fn holder_startup() {
     if std::env::args_os().nth(1).as_deref() != Some(OsStr::new("hold")) {
         return;
     }
-    let marked = std::env::var(MARKER).ok() == Some(std::process::id().to_string());
+    let marked = crate::legacy::var(MARKER) == Some(std::process::id().to_string());
     unsafe { std::env::remove_var(MARKER) };
     if marked {
         return;
     }
     let result = (|| {
-        // AppKit must discover the signed bundle, even when hc was invoked through an install symlink.
+        // AppKit must discover the signed bundle, even when qc was invoked through an install symlink.
         let exe = std::env::current_exe()?;
         let exe = exe.canonicalize().ok().filter(|p| super::macos_bundle::source_is_bundle(p)).unwrap_or(exe);
         let mut cmd = Command::new(exe);
@@ -27,7 +27,7 @@ pub fn holder_startup() {
         exec(cmd)
     })();
     if let Err(error) = result {
-        eprintln!("hc: cannot disclaim holder responsibility: {error}");
+        eprintln!("qc: cannot disclaim holder responsibility: {error}");
         std::process::exit(1);
     }
 }
@@ -44,9 +44,9 @@ fn exec_or_inherit(mut cmd: Command, disclaim: Option<Disclaim>) -> io::Result<(
     match disclaim {
         Some(disclaim) => {
             let error = exec_with(&cmd, disclaim).unwrap_err();
-            eprintln!("hc: responsibility disclaimer failed ({error}); using inherited responsibility");
+            eprintln!("qc: responsibility disclaimer failed ({error}); using inherited responsibility");
         }
-        None => eprintln!("hc: responsibility disclaimer unavailable; using inherited responsibility"),
+        None => eprintln!("qc: responsibility disclaimer unavailable; using inherited responsibility"),
     }
     Err(cmd.exec())
 }

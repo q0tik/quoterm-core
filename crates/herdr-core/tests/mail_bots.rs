@@ -13,8 +13,8 @@ const AGENT: &str =
 /// A core that knows bot `cto`, and an agent in a terminal.
 fn setup() -> (Session, String) {
     let mut s = Session::new();
-    s.env.push(("HC_QUIET_MS".into(), "100".into()));
-    let bot = s.root.join("config/herdr-core/bots/cto");
+    s.env.push(("QC_QUIET_MS".into(), "100".into()));
+    let bot = s.root.join("config/quoterm-core/bots/cto");
     std::fs::create_dir_all(&bot).unwrap();
     std::fs::write(bot.join("bot.md"), "---\nname: CTO\ncommand: sleep 1000\n---\nYou are the CTO.\n").unwrap();
     let t = run(&s, &["sh", "-c", &script(&s, AGENT)]);
@@ -22,9 +22,9 @@ fn setup() -> (Session, String) {
     (s, t)
 }
 
-/// `hc --json <args>` as the agent in `t`: (exit code, stdout or stderr as JSON).
+/// `qc --json <args>` as the agent in `t`: (exit code, stdout or stderr as JSON).
 fn as_(s: &Session, t: &str, args: &[&str]) -> (i32, Value) {
-    let out = s.cmd().env("HC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
+    let out = s.cmd().env("QC_TERMINAL_ID", t).args([&["--json"], args].concat()).output().unwrap();
     let body = if out.status.success() { &out.stdout } else { &out.stderr };
     (out.status.code().unwrap(), serde_json::from_slice(body).unwrap_or(Value::Null))
 }
@@ -44,14 +44,14 @@ fn an_agent_sees_each_refusal_and_nothing_is_kept() {
     let (code, err) = as_(&s, &t, &["label", &t, "bot=cto"]);
     assert_eq!((code, err["error"]["kind"].as_str()), (1, Some("reserved_label")));
     assert_eq!(all(&s)["messages"], serde_json::json!([]), "nothing kept");
-    let log = std::fs::read_to_string(s.root.join("state/herdr-core").join(session_dir(&s)).join("core.log"));
+    let log = std::fs::read_to_string(s.root.join("state/quoterm-core").join(session_dir(&s)).join("core.log"));
     let log = log.unwrap_or_default();
     assert!(log.contains("mail refused no_conversation"), "counted in core.log: {log}");
 }
 
 /// The session's state folder under XDG_STATE_HOME/herdr-core.
 fn session_dir(s: &Session) -> String {
-    let base = s.root.join("state/herdr-core");
+    let base = s.root.join("state/quoterm-core");
     let found = std::fs::read_dir(&base).unwrap().flatten().find(|e| e.path().join("core.log").exists());
     found.map(|e| e.file_name().to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -89,7 +89,7 @@ fn mail_help_carries_the_rules_of_bots_conversations() {
     let s = Session::new();
     let help = String::from_utf8(s.hc(&["mail", "--help"]).stdout).unwrap();
     for rule in ["bot:cto#th12", "no_conversation", "direct_owner_only", "own_conversation", "--conversation"] {
-        assert!(help.contains(rule), "hc mail --help misses {rule}:\n{help}");
+        assert!(help.contains(rule), "qc mail --help misses {rule}:\n{help}");
     }
 }
 

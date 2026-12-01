@@ -1,4 +1,4 @@
-//! `hc bots …`: bots and their conversations (see BOTS.md).
+//! `qc bots …`: bots and their conversations (see BOTS.md).
 
 use super::*;
 use crate::bots::types::*;

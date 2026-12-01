@@ -174,7 +174,7 @@ pub fn connect(path: &Path) -> io::Result<Stream> {
     for _ in 0..50 {
         let h = unsafe {
             // Identification only: whoever serves this name can't act as us
-            // (a fake core can't borrow an elevated hc's rights).
+            // (a fake core can't borrow an elevated qc's rights).
             let flags = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
             CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, 0, null(), OPEN_EXISTING, flags, null_mut())
         };
@@ -193,7 +193,7 @@ pub fn connect(path: &Path) -> io::Result<Stream> {
 /// Who may open our pipes: this account and SYSTEM (the default also lets
 /// everyone read, and names Administrators as owner when elevated). The
 /// integrity label keeps lower processes out: an unelevated program can't
-/// drive an elevated hc.
+/// drive an elevated qc.
 fn pipe_security() -> io::Result<*const SECURITY_ATTRIBUTES> {
     use windows_sys::Win32::Security::Authorization::*;
     use windows_sys::Win32::Security::*;
@@ -272,13 +272,13 @@ pub fn connect_error(error: &io::Error, existing_only: bool) -> Option<crate::rp
         Some(crate::rpc::RpcError::new(
             "unavailable",
             format!("the Windows core exists but this process cannot access its pipe: {error}"),
-            "if it was started elevated or over SSH, stop it with 'hc server stop' in an elevated terminal on that Windows machine, then open Herdr or run 'hc server start' in a normal desktop terminal",
+            "if it was started elevated or over SSH, stop it with 'qc server stop' in an elevated terminal on that Windows machine, then open Quoterm or run 'qc server start' in a normal desktop terminal",
         ))
     } else if existing_only {
         Some(crate::rpc::RpcError::new(
             "unavailable",
             format!("the Windows core is not reachable: {error}"),
-            "open Herdr on that Windows machine, or run 'hc server start' there",
+            "open Quoterm on that Windows machine, or run 'qc server start' there",
         ))
     } else {
         None
@@ -375,7 +375,7 @@ pub const MAX_SOCKET_PATH: usize = 256;
 pub fn endpoints(_state: &Path) -> (PathBuf, String) {
     let user: String =
         std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-    (PathBuf::from(r"\\.\pipe\"), format!("herdr-core-{user}-"))
+    (PathBuf::from(r"\\.\pipe\"), format!("quoterm-core-{user}-"))
 }
 
 pub fn private_dir(path: &Path) -> io::Result<()> {
@@ -409,6 +409,17 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     check(unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) })
 }
 
+/// Windows can't trade two entries in one step.
+pub fn exchange(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+/// A symbolic link at `at` to `target`, a folder when `dir`. Needs
+/// Developer Mode or an elevated user; without either it fails.
+pub fn link(target: &Path, at: &Path, dir: bool) -> io::Result<()> {
+    if dir { std::os::windows::fs::symlink_dir(target, at) } else { std::os::windows::fs::symlink_file(target, at) }
+}
+
 pub fn try_lock(file: &File) -> bool {
     unsafe {
         let mut ov: OVERLAPPED = zeroed();
@@ -431,15 +442,18 @@ pub fn make_executable(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The files of a release, as they sit beside herdr-core.exe.
-const RELEASE: [&str; 3] = ["herdr-core.exe", r"conpty\conpty.dll", r"conpty\x64\OpenConsole.exe"];
+/// The files of a release, as they sit beside qc.exe.
+const RELEASE: [&str; 3] = ["qc.exe", r"conpty\conpty.dll", r"conpty\x64\OpenConsole.exe"];
+/// Names an install may have beside qc.exe, links to it (hc.exe, herdr-core.exe: until the old names go).
+const ALIASES: [&str; 3] = ["qc.exe", "hc.exe", "herdr-core.exe"];
 
-/// Puts the release whose herdr-core.exe is `from` where `dest`'s folder
+/// Puts the release whose qc.exe is `from` where `dest`'s folder
 /// is. Windows won't overwrite a running file but will rename one: every
 /// file is staged and checked first, then each old one is moved aside and
 /// the new one moved in; any failure moves everything back. Moved-aside
-/// files go on the next update. `hc.exe`, if it is a link to herdr-core.exe,
-/// is linked to the new one.
+/// files go on the next update. `dest` is qc.exe, or herdr-core.exe from
+/// before qc. Each of [`ALIASES`] beside it that is a link to it is linked to
+/// the new one, and qc.exe is added beside an older herdr-core.exe.
 pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::Result<()> {
     let dir = dest.parent().ok_or_else(|| io::Error::other("no folder"))?;
     let src = from.parent().ok_or_else(|| io::Error::other("no folder"))?;
@@ -466,8 +480,9 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
                     && hex.bytes().all(|b| b.is_ascii_hexdigit())
             })
         };
-        let ours = ["herdr-core.exe", "conpty.dll", "openconsole.exe", "hc.exe"]
+        let ours = ["conpty.dll", "openconsole.exe"]
             .iter()
+            .chain(&ALIASES)
             .flat_map(|f| ["old", "new", "failed"].map(|w| format!("{f}.{w}-")))
             .any(|prefix| name.strip_prefix(&prefix).is_some_and(tagged));
         if ours {
@@ -476,17 +491,22 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
     }
     let tag = format!("{}-{}", std::process::id(), crate::platform::random_hex());
     let aside = |p: &Path, what: &str| PathBuf::from(format!("{}.{what}-{tag}", p.display()));
-    let exe = dir.join(RELEASE[0]);
-    let hc = dir.join("hc.exe");
+    let exe = dir.join(dest.file_name().unwrap_or(RELEASE[0].as_ref()));
     let linked = |a: &Path, b: &Path| matches!((std::fs::metadata(a), std::fs::metadata(b)), (Ok(a), Ok(b)) if file_identity(&a) == file_identity(&b));
-    let hc_ours = linked(&hc, &exe);
+    let aliases: Vec<PathBuf> = ALIASES
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|alias| !alias.as_os_str().eq_ignore_ascii_case(exe.as_os_str()))
+        .filter(|alias| linked(alias, &exe) || (alias.ends_with(RELEASE[0]) && !alias.exists()))
+        .collect();
 
     // (staged, final) pairs, all staged before anything moves.
     let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
     let stage = || -> io::Result<Vec<(PathBuf, PathBuf)>> {
         let mut done = Vec::new();
         for rel in RELEASE {
-            let (from, to) = (src.join(rel), dir.join(rel));
+            let (from, to) =
+                if rel == RELEASE[0] { (from.to_path_buf(), exe.clone()) } else { (src.join(rel), dir.join(rel)) };
             if !from.is_file() {
                 continue; // a bare exe (an app's own build): its ConPTY stays
             }
@@ -501,9 +521,9 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
         if !staged.first().is_some_and(|(s, _)| works(s)) {
             return Err(io::Error::from(io::ErrorKind::InvalidData));
         }
-        if hc_ours {
-            std::fs::hard_link(&staged[0].0, aside(&hc, "new"))?;
-            staged.push((aside(&hc, "new"), hc.clone()));
+        for alias in &aliases {
+            std::fs::hard_link(&staged[0].0, aside(alias, "new"))?;
+            staged.push((aside(alias, "new"), alias.clone()));
         }
         Ok(())
     })();
@@ -643,7 +663,7 @@ pub fn spawn_detached(cmd: Command, log: File, clean: bool) -> io::Result<()> {
             if std::env::var_os("SSH_CONNECTION").is_some() && job_kills_on_close() {
                 DeleteProcThreadAttributeList(list);
                 return Err(io::Error::other(
-                    "this ssh session ends everything it started when you log out, and won't let hc leave: start hc once outside ssh (hc server start in a local terminal), then ssh in",
+                    "this ssh session ends everything it started when you log out, and won't let qc leave: start qc once outside ssh (qc server start in a local terminal), then ssh in",
                 ));
             }
             started = start(flags);
@@ -756,7 +776,7 @@ struct ConPty {
     close: ClosePc,
 }
 
-/// The ConPTY shipped beside hc (`conpty\conpty.dll`): Windows' own drops
+/// The ConPTY shipped beside qc (`conpty\conpty.dll`): Windows' own drops
 /// input escape sequences agents answer with. Windows' own if none is there.
 /// A broken or incompatible one fails each start, never the process.
 fn conpty() -> io::Result<&'static ConPty> {
@@ -999,7 +1019,7 @@ pub fn spawn_pty(
         let console = Arc::new(PseudoConsole(std::sync::Mutex::new(Some(hpc as usize))));
 
         // Everything it starts goes with it: killed when the job's last handle
-        // closes (us, or the holder dying). Breakaway lets hc's own core and
+        // closes (us, or the holder dying). Breakaway lets qc's own core and
         // holders, started from inside, outlive it.
         let job = CreateJobObjectW(null(), null());
         if job.is_null() {

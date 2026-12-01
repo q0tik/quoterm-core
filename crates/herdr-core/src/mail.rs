@@ -819,9 +819,14 @@ pub fn envelope(m: &Message, from: &str) -> String {
     } else {
         format!("reply=\"{CLI} mail reply {id}\" forward=\"{CLI} mail send AGENT TEXT --in {id}\"", id = m.id)
     };
-    // The text can't open or close a tag of ours, so it can't pose as another message.
-    let text =
-        m.text.replace(&format!("<{CLI}"), &format!("&lt;{CLI}")).replace(&format!("</{CLI}"), &format!("&lt;/{CLI}"));
+    // The text can't open or close a tag of ours (qc, nor the older hc agents
+    // may still know), so it can't pose as another message.
+    let mut text = m.text.clone();
+    for tag in [CLI, crate::legacy::OLD_COMMANDS[0]] {
+        text = text
+            .replace(&format!("<{tag}"), &format!("&lt;{tag}"))
+            .replace(&format!("</{tag}"), &format!("&lt;/{tag}"));
+    }
     let line = if m.item.is_some() { OWED_LINE_ITEM } else { OWED_LINE };
     let text = if owed.is_empty() { text } else { format!("{line}\n{text}") };
     format!("<{CLI} mail=\"{}\" from=\"{from}\" thread=\"{}\"{re}{again}{owed} {how}>{text}</{CLI}>", m.id, m.thread)

@@ -64,7 +64,7 @@ fn manager() -> Result<PathBuf, bool> {
     }
 }
 
-const NO_MANAGER: &str = "hc: no systemd user manager here: the core ends with whatever started it";
+const NO_MANAGER: &str = "qc: no systemd user manager here: the core ends with whatever started it";
 
 /// Starts `cmd` as a user service with stderr appended to `log`. None: no
 /// user manager here, start it the plain way.
@@ -81,18 +81,18 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
     let guarded = match ensure_shutdown_guard(&run, log) {
         Ok(()) => true,
         Err(e) => {
-            eprintln!("hc: {e}; starting without shutdown ordering");
+            eprintln!("qc: {e}; starting without shutdown ordering");
             false
         }
     };
     let mut caller: BTreeMap<String, String> = if clean { BTreeMap::new() } else { super::utf8_vars().collect() };
-    let mut unset: Vec<&str> = super::SSH_LOGIN.to_vec();
+    let mut unset: Vec<String> = super::SSH_LOGIN.iter().map(|k| k.to_string()).collect();
     for (k, v) in cmd.get_envs() {
         let Some(k) = k.to_str() else { continue };
         match v.and_then(OsStr::to_str) {
             Some(v) => caller.insert(k.into(), v.into()),
             None => {
-                unset.push(k);
+                unset.push(k.into());
                 caller.remove(k)
             }
         };
@@ -101,10 +101,12 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
     env.insert("XDG_RUNTIME_DIR".into(), run.display().to_string());
     if clean {
         // Ordinary user-manager exports are the base, but may not select a different core.
-        unset.extend(super::SESSION_PATHS.iter().copied().filter(|key| !env.contains_key(*key)));
+        unset.extend(
+            super::SESSION_PATHS.iter().flat_map(|key| crate::legacy::both(key)).filter(|key| !env.contains_key(key)),
+        );
     }
     let args: Vec<&OsStr> = cmd.get_args().collect();
-    let name = format!("hc-{}-{}", args.first().and_then(|a| a.to_str()).unwrap_or("run"), &super::random_hex()[..8]);
+    let name = format!("qc-{}-{}", args.first().and_then(|a| a.to_str()).unwrap_or("run"), &super::random_hex()[..8]);
     let here = std::env::current_dir().ok().filter(|d| d.is_dir()).unwrap_or_else(|| PathBuf::from("/"));
     static VERSION: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let version = *VERSION.get_or_init(|| {
@@ -123,7 +125,14 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
     let out = Command::new("systemd-run")
         .env_clear()
         .envs(&env)
-        .args(unit_args(&name, &dir.join("environment"), &unset, log, &here, version))
+        .args(unit_args(
+            &name,
+            &dir.join("environment"),
+            &unset.iter().map(String::as_str).collect::<Vec<_>>(),
+            log,
+            &here,
+            version,
+        ))
         .args(guarded.then(|| shutdown_order(cmd, log)).into_iter().flat_map(|order| [OsString::from("-p"), order]))
         .args(command_arguments.iter().map(|argument| literal(argument)))
         .stdin(Stdio::null())
@@ -148,12 +157,12 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
 
 // The guard stays active across core upgrades. On shutdown, reversing the
 // holder -> guard -> core start order saves the core before shells can exit.
+// Named from the state folder as it was before qc (holders started then
+// are ordered on that guard), and still hc-shutdown- for the same reason.
 fn shutdown_guard(log: &Path) -> String {
-    let hash = log
-        .parent()
-        .unwrap_or(log)
-        .as_os_str()
-        .as_encoded_bytes()
+    let state = log.parent().unwrap_or(log).display().to_string();
+    let hash = crate::legacy::old_path(&state)
+        .as_bytes()
         .iter()
         .fold(0xcbf29ce484222325u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3));
     format!("hc-shutdown-{hash:016x}.service")
@@ -239,7 +248,7 @@ pub(super) fn service_env(mut env: BTreeMap<String, String>) -> BTreeMap<String,
     env
 }
 
-/// systemd-run's arguments for one hc service, without environment values.
+/// systemd-run's arguments for one qc service, without environment values.
 /// OOMPolicy: a program killed for memory must not stop the whole service.
 /// No ManagedOOMPreference: systemd rewrites its cgroup xattr on every property
 /// change, and uresourced < 0.5.5 answers each rewrite with another change,
@@ -441,10 +450,10 @@ fn enable_linger(mut command: Command, user: String) -> io::Result<std::thread::
             .is_ok_and(|s| s.success());
         LINGER_CHANGED.notify_one();
         if enabled {
-            eprintln!("hc: turned on linger for {user}, so the core outlives your logins");
+            eprintln!("qc: turned on linger for {user}, so the core outlives your logins");
         } else {
             eprintln!(
-                "hc: the core may stop when your last login ends; `sudo loginctl enable-linger -- {user}` keeps it"
+                "qc: the core may stop when your last login ends; `sudo loginctl enable-linger -- {user}` keeps it"
             );
         }
     })
@@ -654,7 +663,7 @@ mod tests {
     #[test]
     fn a_service_keeps_the_callers_paths_but_not_its_ssh_login() {
         let ssh = super::service_env(map(&[
-            ("HC_SESSION", "dev"),
+            ("QC_SESSION", "dev"),
             ("PATH", "/home/u/.local/bin"),
             ("SSH_CONNECTION", "100.1.1.1 1 100.2.2.2 22"),
             ("SSH_AUTH_SOCK", "/tmp/ssh-x/agent.1"),
@@ -662,7 +671,7 @@ mod tests {
             ("RUNTIME_DIRECTORY", "/run/user/1/hc-serve-12345678"),
             ("BASH_FUNC_f%%", "() { :; }"),
         ]));
-        assert_eq!(ssh.keys().collect::<Vec<_>>(), ["HC_SESSION", "PATH"]);
+        assert_eq!(ssh.keys().collect::<Vec<_>>(), ["PATH", "QC_SESSION"]);
         let desktop = super::service_env(map(&[("DISPLAY", ":0"), ("PATH", "/usr/bin")]));
         assert!(desktop.contains_key("DISPLAY"), "a desktop that doesn't tell systemd keeps its display");
     }
@@ -673,7 +682,7 @@ mod tests {
         let args = super::unit_args(
             "hc-hold-1",
             Path::new("/run/user/1/hc-hold-1/environment"),
-            &["HC_SCOPE"],
+            &["QC_SCOPE"],
             Path::new("/s/x.log"),
             Path::new("/"),
             259,
@@ -685,7 +694,7 @@ mod tests {
             "RuntimeDirectory=hc-hold-1",
             "RuntimeDirectoryMode=0700",
             "RuntimeDirectoryPreserve=restart",
-            "UnsetEnvironment=HC_SCOPE",
+            "UnsetEnvironment=QC_SCOPE",
             "OOMPolicy=continue",
             "WorkingDirectory=/",
             "--service-type=exec",
@@ -725,12 +734,12 @@ mod tests {
             let unit_arguments = super::unit_args(
                 "hc-serve-1",
                 Path::new("/run/user/1/hc-serve-1/environment"),
-                &["SSH_CONNECTION", "HC_SCOPE", "SSH_CONNECTION", "HC_SCOPE"],
+                &["SSH_CONNECTION", "QC_SCOPE", "SSH_CONNECTION", "QC_SCOPE"],
                 Path::new("/s/x.log"),
                 Path::new("/"),
                 systemd_version,
             );
-            assert!(unit_arguments.contains(&"UnsetEnvironment=HC_SCOPE SSH_CONNECTION".into()));
+            assert!(unit_arguments.contains(&"UnsetEnvironment=QC_SCOPE SSH_CONNECTION".into()));
         }
     }
 

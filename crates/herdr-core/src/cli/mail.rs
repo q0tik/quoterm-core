@@ -1,9 +1,9 @@
-//! `hc mail …`: messages between agents and the owner (see MAIL.md).
+//! `qc mail …`: messages between agents and the owner (see MAIL.md).
 
 use super::*;
 use crate::mail::types::*;
 
-/// The rules of bots' conversations, after `hc mail --help` (the manual only points here).
+/// The rules of bots' conversations, after `qc mail --help` (the manual only points here).
 pub(super) const BOTS_HELP: &str = "\
 Bots' conversations:
   A bot's conversation has an address, bot:cto#th12. Mail to it is typed only into
@@ -11,21 +11,21 @@ Bots' conversations:
   and wakes it. In that terminal you are the conversation: your mail is from
   bot:cto#th12, and mail you send without --in stays in its thread. Mail to a
   terminal that leads or once led a conversation goes to the conversation.
-  hc mail ls --conversation bot:cto#th12 lists its thread and mail to or from it.
+  qc mail ls --conversation bot:cto#th12 lists its thread and mail to or from it.
 
 Refused, nothing kept (exit 1; an unknown bot is not_found, exit 3):
   no_conversation    bot:cto alone is only the owner's way into its direct
-                     conversation: answer in one (hc mail reply), ask in a new
-                     one (hc mail send bot:cto \"...\" --new), or hc item add
+                     conversation: answer in one (qc mail reply), ask in a new
+                     one (qc mail send bot:cto \"...\" --new), or qc item add
   direct_owner_only  direct is the owner's and its bot's alone: a worker started
-                     from it reports on screen or with hc send; the bot writes to
+                     from it reports on screen or with qc send; the bot writes to
                      others from a task
   own_conversation   a task, routine or ask writes to the owner in itself, never
                      --new: a new topic is a new task
   reserved_label     bot, conv, kind, item, routine, from, archived are the core's
 
-The owner: hc mail nudge m42 types unanswered mail again; hc mail ack m42 --for
-bot:cto#th12 says no answer is needed; hc mail digest lists what waited a day. A
+The owner: qc mail nudge m42 types unanswered mail again; qc mail ack m42 --for
+bot:cto#th12 says no answer is needed; qc mail digest lists what waited a day. A
 routine's answer reaches the owner read unless sent with --attention.";
 
 #[derive(Subcommand)]

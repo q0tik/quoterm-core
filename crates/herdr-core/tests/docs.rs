@@ -65,7 +65,7 @@ fn documents_are_versioned_persisted_and_evented() {
 #[test]
 fn corrupt_documents_are_quarantined_without_stopping_the_core() {
     let s = Session::new();
-    let state = s.root.join("state/herdr-core/test");
+    let state = s.root.join("state/quoterm-core/test");
     std::fs::create_dir_all(&state).unwrap();
     std::fs::write(state.join("docs.json"), b"{broken").unwrap();
     s.json(&["server", "status"]);
@@ -126,7 +126,7 @@ fn reconnecting_a_machine_tells_document_readers_to_refetch() {
     let remote = Session::new();
     let mut s = Session::new();
     s.env.push(fake_ssh(&s, &[("rohan", &remote)]));
-    s.env.push(("HC_RECONNECT_MS".into(), "200".into()));
+    s.env.push(("QC_RECONNECT_MS".into(), "200".into()));
     s.json(&["machine", "add", "rohan"]);
     run(&s, &["sleep", "100"]);
     let mut events = s.connect();

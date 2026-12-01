@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 /// A short read time limit makes the "never quiet" case fast; others get a real one.
 fn session_with_limit(ms: &str) -> Session {
     let mut s = Session::new();
-    s.env.push(("HC_STITCH_MS".into(), ms.into()));
-    let config = s.root.join("config/herdr-core/config.toml");
+    s.env.push(("QC_STITCH_MS".into(), ms.into()));
+    let config = s.root.join("config/quoterm-core/config.toml");
     std::fs::create_dir_all(config.parent().unwrap()).unwrap();
     std::fs::write(config, "headless = \"40x12\"\n").unwrap();
     s
@@ -90,7 +90,7 @@ fn pinned_headers_scrollbars_loading_frames_and_synchronized_output() {
 #[test]
 fn repainting_blocked_and_error_prompts_are_read_without_scrolling() {
     let s = session_with_limit("15000");
-    std::fs::write(s.root.join("config/herdr-core/config.toml"), "headless = \"200x120\"\n").unwrap();
+    std::fs::write(s.root.join("config/quoterm-core/config.toml"), "headless = \"200x120\"\n").unwrap();
     for state in ["blocked", "error"] {
         let flag = format!("--{state}");
         let t = app(&s, &["--lines", "10", "--blink", "600", "--fixed", &flag]);

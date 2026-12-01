@@ -1,7 +1,7 @@
 //! Released builds on [`FEED`]: the list (`core/latest.json`, or
 //! `core/<version>/manifest.json` for one version) and its checked
 //! downloads. curl, sha256sum/shasum (Windows: its own crypto) and tar do
-//! the work: no HTTP or crypto code in hc for something run this rarely.
+//! the work: no HTTP or crypto code in qc for something run this rarely.
 
 use crate::rpc::RpcError;
 use serde::Deserialize;
@@ -24,7 +24,7 @@ pub struct Target {
 
 /// Quoterm's release list: the `releases` branch of q0tik/quoterm-core.
 /// Each list gives full URLs (GitHub release assets) and their sha256.
-/// `HERDR_RELEASES_URL` points elsewhere (tests, mirrors). Keep in step with
+/// `QC_RELEASES_URL` points elsewhere (tests, mirrors). Keep in step with
 /// distribution/install.sh and install.ps1 (a test checks).
 pub const FEED: &str = "https://raw.githubusercontent.com/q0tik/quoterm-core/releases";
 
@@ -40,7 +40,7 @@ pub(crate) fn needs_herdr_signature(base: &str) -> bool {
 }
 
 pub(crate) fn base() -> String {
-    std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| FEED.into()).trim_end_matches('/').into()
+    crate::legacy::var("QC_RELEASES_URL").unwrap_or_else(|| FEED.into()).trim_end_matches('/').into()
 }
 
 fn unavailable(why: String) -> RpcError {
@@ -95,24 +95,31 @@ fn sha256(file: &Path) -> Option<String> {
 }
 
 /// Downloads `m`'s build for `target` (`linux-x86_64`) into `scratch`,
-/// checks it against the list, unpacks it: the path of its herdr-core.
-/// Windows builds are a zip (the exe and its ConPTY); Windows' own tar
-/// unpacks it.
+/// checks it against the list, unpacks it: the path of its qc. Windows
+/// builds are a zip (the exe and its ConPTY); Windows' own tar unpacks it.
+/// Releases before qc hold the same under their old names.
 pub fn download(m: &Manifest, target: &str, scratch: &Path, bundle: bool) -> Result<PathBuf, RpcError> {
     let tar = fetch(m, target, scratch)?;
-    let exe = if target.starts_with("windows") { "herdr-core.exe" } else { "herdr-core" };
     let ok =
         Command::new(tar_program()).arg("-xf").arg(&tar).arg("-C").arg(scratch).status().is_ok_and(|s| s.success());
+    let windows = target.starts_with("windows");
+    let old = crate::legacy::OLD_EXE;
+    let exes = if windows { ["qc.exe".to_string(), format!("{old}.exe")] } else { ["qc".to_string(), old.to_string()] };
     // Root executable remains in macOS archives for old updaters. New ones
     // carry the entire signed bundle through installation instead.
-    let bundled = scratch.join("Herdr Core.app/Contents/MacOS/herdr-core");
-    let bin = if bundle && target.starts_with("macos-") && bundled.is_file() { bundled } else { scratch.join(exe) };
+    let bundles = [
+        scratch.join("Quoterm Core.app/Contents/MacOS/qc"),
+        scratch.join(crate::legacy::OLD_BUNDLE).join("Contents/MacOS").join(old),
+    ];
+    let bundled = bundles.into_iter().find(|b| b.is_file());
+    let bin = match bundled {
+        Some(bundled) if bundle && target.starts_with("macos-") => bundled,
+        _ => {
+            exes.iter().map(|exe| scratch.join(exe)).find(|exe| exe.is_file()).unwrap_or_else(|| scratch.join(&exes[0]))
+        }
+    };
     if !ok || !bin.is_file() {
-        return Err(RpcError::new(
-            "refused",
-            format!("hc {}'s download for {target} holds no herdr-core", m.version),
-            "",
-        ));
+        return Err(RpcError::new("refused", format!("qc {}'s download for {target} holds no qc", m.version), ""));
     }
     crate::platform::verify_release_bundle(&bin)
         .map_err(|e| RpcError::new("refused", format!("invalid release signature: {e}"), ""))?;
@@ -123,15 +130,15 @@ pub fn download(m: &Manifest, target: &str, scratch: &Path, bundle: bool) -> Res
 /// the list: its path, still packed.
 pub fn fetch(m: &Manifest, target: &str, scratch: &Path) -> Result<PathBuf, RpcError> {
     let t = m.targets.get(target).ok_or_else(|| {
-        RpcError::new("refused", format!("hc {} has no build for {target}", m.version), "install hc there yourself")
+        RpcError::new("refused", format!("qc {} has no build for {target}", m.version), "install qc there yourself")
     })?;
     let archive = if target.starts_with("windows") { "zip" } else { "tar.gz" };
-    let file = scratch.join(format!("herdr-core-{target}.{archive}"));
+    let file = scratch.join(format!("quoterm-core-{target}.{archive}"));
     curl(&t.url, &file)?;
     if sha256(&file).as_deref() != Some(t.sha256.as_str()) {
         return Err(RpcError::new(
             "refused",
-            format!("the download of hc {} for {target} is damaged (checksum mismatch)", m.version),
+            format!("the download of qc {} for {target} is damaged (checksum mismatch)", m.version),
             "try again",
         ));
     }

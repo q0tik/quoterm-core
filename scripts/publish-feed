@@ -8,7 +8,7 @@
 #   scripts/publish-feed <releases checkout> <manifest.json> prerelease
 #     core/<v>/manifest.json, and the prerelease channel (prerelease/core/:
 #     latest.json, <v>/manifest.json, install.sh, install.ps1). Point a
-#     machine at it with HERDR_RELEASES_URL=<feed>/prerelease.
+#     machine at it with QC_RELEASES_URL=<feed>/prerelease.
 #   scripts/publish-feed <releases checkout> <manifest.json> latest
 #     core/latest.json and core/install.sh, install.ps1: what everyone gets.
 #     The version's core/<v>/manifest.json must already be there.

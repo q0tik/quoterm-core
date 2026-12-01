@@ -42,7 +42,7 @@ step() { # name, command...: logged, output appended to the log
 sandboxed() { # a command with the scratch HOME and XDG dirs
     env HOME="$scratch" XDG_CONFIG_HOME="$scratch/config" XDG_STATE_HOME="$scratch/state" \
         XDG_CACHE_HOME="$scratch/cache" XDG_DATA_HOME="$scratch/data" XDG_RUNTIME_DIR="$scratch/run" \
-        HC_SESSION="ci-local-$$" "$@"
+        QC_SESSION="ci-local-$$" "$@"
 }
 
 { echo "ci-local $sha $os/$arch$dirty"; cargo --version; rustc --version; echo "ZIG=${ZIG:-zig}"
@@ -59,6 +59,7 @@ esac
 # lint job (Windows clippy only where that target's std is installed).
 lint=ok
 step fmt cargo fmt --all -- --check || lint=fail
+step rename perl scripts/quoterm-rename --check || lint=fail
 step deny cargo deny check || lint=fail
 if [ -d "$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc" ]; then
     step clippy-windows env ZIG="$root/scripts/zig-stub.sh" CARGO_TARGET_DIR=target/lint-windows \

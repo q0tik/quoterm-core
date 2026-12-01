@@ -129,7 +129,7 @@ fn owed_at_the_next_end_of_a_turn_it_is_forgotten_and_its_sender_hears() {
 #[test]
 fn mail_is_typed_again_once() {
     let mut m = mail(1, OWNER, BOT, Stage::Delivered, Some(100));
-    m.nudged_ms = Some(50); // typed again before (by `hc mail nudge`, say): not by the core twice
+    m.nudged_ms = Some(50); // typed again before (by `qc mail nudge`, say): not by the core twice
     assert_eq!(decide(&book(vec![m]), &end("done", 200), 300), vec![owe("m1")]);
 }
 

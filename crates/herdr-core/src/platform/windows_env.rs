@@ -69,14 +69,14 @@ mod tests {
             assert_ne!(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token), 0);
             let token = OwnedHandle::from_raw_handle(token.cast());
             let path = expand_path(
-                r"%ProgramFiles%\PowerShell\7;%APPDATA%\npm;%HC_UNKNOWN_WINPATH_VAR%",
+                r"%ProgramFiles%\PowerShell\7;%APPDATA%\npm;%QC_UNKNOWN_WINPATH_VAR%",
                 token.as_raw_handle() as HANDLE,
             )
             .unwrap();
             assert_eq!(
                 path,
                 format!(
-                    r"{}\PowerShell\7;{}\npm;%HC_UNKNOWN_WINPATH_VAR%",
+                    r"{}\PowerShell\7;{}\npm;%QC_UNKNOWN_WINPATH_VAR%",
                     std::env::var("ProgramFiles").unwrap(),
                     std::env::var("APPDATA").unwrap()
                 )

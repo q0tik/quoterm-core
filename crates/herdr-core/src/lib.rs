@@ -15,6 +15,7 @@ pub mod input;
 pub mod items;
 mod kept;
 pub mod keys;
+pub mod legacy;
 pub mod locale;
 pub mod machines;
 pub mod mail;
@@ -44,11 +45,11 @@ pub mod wire;
 
 /// The command agents type (in mail's envelopes, items' hints), as the binary
 /// is called today: the one place to change when the CLI is renamed.
-pub const CLI: &str = "hc";
+pub const CLI: &str = "qc";
 
-/// The folder tests put their scratch data in: `HC_TEST_TMPDIR` if set, else
+/// The folder tests put their scratch data in: `QC_TEST_TMPDIR` if set, else
 /// /var/tmp, whose short path keeps socket paths under the macOS limit.
 #[cfg(test)]
 pub(crate) fn test_tmp() -> std::path::PathBuf {
-    std::env::var_os("HC_TEST_TMPDIR").map_or_else(|| "/var/tmp".into(), Into::into)
+    crate::legacy::var_os("QC_TEST_TMPDIR").map_or_else(|| "/var/tmp".into(), Into::into)
 }

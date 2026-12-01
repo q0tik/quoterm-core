@@ -69,45 +69,45 @@ const SESSION_PATHS: &[&str] = &[
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_RUNTIME_DIR",
-    "HC_SESSION",
-    "HC_SOCKET",
+    "QC_SESSION",
+    "QC_SOCKET",
 ];
 
-pub(crate) const LOGIN_CAPTURE: &str = "HC_LOGIN_CAPTURE";
+pub(crate) const LOGIN_CAPTURE: &str = "QC_LOGIN_CAPTURE";
 
 const CORE_INPUTS: &[&str] = &[
-    "HC_SESSION",
-    "HC_SOCKET",
-    "HC_INSTALL_DIR",
-    "HERDR_RELEASES_URL",
+    "QC_SESSION",
+    "QC_SOCKET",
+    "QC_INSTALL_DIR",
+    "QC_RELEASES_URL",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_STATE_HOME",
     "XDG_RUNTIME_DIR",
-    "HC_BOT_EVICT_MS",
-    "HC_BOT_SLEEP_MS",
-    "HC_DRAFT_MS",
-    "HC_FOREGROUND_MS",
-    "HC_HEARTBEAT_MS",
-    "HC_HOLDER_GRACE_MS",
-    "HC_IMAGE_ANSWER_MS",
-    "HC_ITEMS_CRASH_AFTER_WRITE",
-    "HC_MAIL_CRASH_AFTER_TYPING",
-    "HC_OWED_FORGET_MS",
-    "HC_QUIET_MS",
-    "HC_READY_MS",
-    "HC_RECONNECT_MS",
-    "HC_RETAIN_MS",
-    "HC_SETTLE_MS",
-    "HC_SPAWN_MS",
-    "HC_SSH",
-    "HC_STARTED_MS",
-    "HC_STITCH_MS",
+    "QC_BOT_EVICT_MS",
+    "QC_BOT_SLEEP_MS",
+    "QC_DRAFT_MS",
+    "QC_FOREGROUND_MS",
+    "QC_HEARTBEAT_MS",
+    "QC_HOLDER_GRACE_MS",
+    "QC_IMAGE_ANSWER_MS",
+    "QC_ITEMS_CRASH_AFTER_WRITE",
+    "QC_MAIL_CRASH_AFTER_TYPING",
+    "QC_OWED_FORGET_MS",
+    "QC_QUIET_MS",
+    "QC_READY_MS",
+    "QC_RECONNECT_MS",
+    "QC_RETAIN_MS",
+    "QC_SETTLE_MS",
+    "QC_SPAWN_MS",
+    "QC_SSH",
+    "QC_STARTED_MS",
+    "QC_STITCH_MS",
 ];
 
 pub(crate) fn capturing_login() -> bool {
     #[cfg(unix)]
-    return std::env::var_os(LOGIN_CAPTURE).is_some();
+    return crate::legacy::var_os(LOGIN_CAPTURE).is_some();
     #[cfg(windows)]
     false
 }
@@ -168,8 +168,9 @@ pub(crate) fn core_environment(cmd: &mut std::process::Command, state: &std::pat
             }
         }
         cmd.env_clear().envs(env);
-        for &name in CORE_INPUTS.iter().chain(&["USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME"]) {
-            if let Some(value) = std::env::var_os(name) {
+        let inputs = CORE_INPUTS.iter().flat_map(|name| crate::legacy::both(name));
+        for name in inputs.chain(["USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME"].map(String::from)) {
+            if let Some(value) = std::env::var_os(&name) {
                 cmd.env(name, value);
             }
         }
@@ -228,7 +229,7 @@ pub fn login_agent(
     Err(crate::rpc::RpcError::new(
         "unsupported",
         "starting the core at login is macOS-only for now",
-        "start it from your login instead (hc server start)",
+        "start it from your login instead (qc server start)",
     ))
 }
 
@@ -357,6 +358,19 @@ pub fn spawn_core_job(cmd: &mut std::process::Command, log: &std::path::Path, cl
     false
 }
 
+/// At a core's start, what an older release's updater left gets qc's names
+/// (Windows can't rename a running executable: install.ps1 adds qc.exe).
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn finish_rename(paths: &crate::paths::Paths) {
+    #[cfg(target_os = "macos")]
+    {
+        macos_bundle::finish_rename();
+        macos_login::finish_rename(paths);
+    }
+    #[cfg(unix)]
+    crate::legacy::rename_commands();
+}
+
 pub fn update_source(path: &std::path::Path) -> std::path::PathBuf {
     #[cfg(target_os = "macos")]
     if path.is_dir() {
@@ -367,14 +381,14 @@ pub fn update_source(path: &std::path::Path) -> std::path::PathBuf {
 
 pub fn bundle_update_hint() -> Option<&'static str> {
     cfg!(target_os = "macos")
-        .then_some("use hc update, or --from 'Herdr Core.app' (its Contents/MacOS/herdr-core also works)")
+        .then_some("use qc update, or --from 'Quoterm Core.app' (its Contents/MacOS/qc also works)")
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 pub fn privacy_upgrade_notice(previous_exe: &std::path::Path) -> &'static str {
     #[cfg(target_os = "macos")]
     if !macos_bundle::source_is_bundle(previous_exe) {
-        return "; recreate terminals started before the Herdr Core.app upgrade if macOS privacy access is broken (they were not stopped)";
+        return "; recreate terminals started before the Quoterm Core.app upgrade if macOS privacy access is broken (they were not stopped)";
     }
     ""
 }
@@ -464,10 +478,11 @@ pub(crate) fn restored_environment(
     // An SSH launcher's agent is forwarded: it ends with that connection.
     #[cfg(target_os = "macos")]
     let forwarded = SSH_LOGIN.iter().any(|name| current.contains_key(OsStr::new(name)));
+    #[cfg(unix)]
     let named = environment_key_eq;
     let local = |key: &OsStr| {
         #[allow(unused_mut)]
-        let mut keep = SESSION_PATHS.iter().any(|name| named(key, name));
+        let mut keep = SESSION_PATHS.iter().any(|name| crate::legacy::is_var(key, name));
         #[cfg(target_os = "linux")]
         {
             keep |= systemd::SERVICE.iter().any(|name| named(key, name));
@@ -488,14 +503,14 @@ pub(crate) fn restored_environment(
         [
             crate::sweep::VAR,
             crate::sweep::RUNTIME,
-            "HC_LAUNCHD_DIRECT",
-            "HC_LAUNCHD_DETACH",
-            "_HC_RESPONSIBLE_PID",
+            "QC_LAUNCHD_DIRECT",
+            "QC_LAUNCHD_DETACH",
+            "_QC_RESPONSIBLE_PID",
             LOGIN_CAPTURE,
             crate::resume::TOKEN,
         ]
         .iter()
-        .any(|name| named(key, name))
+        .any(|name| crate::legacy::is_var(key, name))
     };
     let mut env: std::collections::BTreeMap<_, _> =
         saved.into_iter().filter(|(key, _)| !local(key) && !discarded(key)).collect();

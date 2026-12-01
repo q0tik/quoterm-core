@@ -17,10 +17,12 @@ if [ ! -x "$bin" ]; then
     else
         git -C "$src" submodule update --init --depth 1 vendor/ghostty
     fi
-    (cd "$src" && CARGO_TARGET_DIR=/var/tmp/hc-upgrade/target cargo build -q --bin herdr-core)
+    # Its binary's name: qc, or herdr-core in releases before qc.
+    name=$(sed -n '/^\[\[bin\]\]/{n;s/^name = "\(.*\)"/\1/p;}' "$src/crates/herdr-core/Cargo.toml")
+    (cd "$src" && CARGO_TARGET_DIR=/var/tmp/hc-upgrade/target cargo build -q --bin "$name")
     mkdir -p "$(dirname "$bin")"
-    cp /var/tmp/hc-upgrade/target/debug/herdr-core "$bin"
+    cp "/var/tmp/hc-upgrade/target/debug/$name" "$bin"
     git -C "$root" worktree remove --force "$src"
 fi
 cd "$root"
-HC_OLD_BIN="$bin" cargo test -q --test upgrade -- --nocapture
+QC_OLD_BIN="$bin" cargo test -q --test upgrade --test legacy -- --nocapture

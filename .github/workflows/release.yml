@@ -75,7 +75,7 @@ jobs:
         run: cargo build --release --locked --target ${{ matrix.target }} -p herdr-core
       - name: Assemble macOS bundle
         if: runner.os == 'macOS'
-        run: sh scripts/mac-bundle target/${{ matrix.target }}/release/herdr-core 'target/${{ matrix.target }}/release/Herdr Core.app'
+        run: sh scripts/mac-bundle target/${{ matrix.target }}/release/qc 'target/${{ matrix.target }}/release/Quoterm Core.app'
       # Quoterm: a Developer ID in the release environment (APPLE_* secrets)
       # signs and notarizes; else Quoterm's own self-signed certificate
       # (QUOTERM_CERTIFICATE_* secrets, pinned in the core: privacy grants
@@ -92,8 +92,8 @@ jobs:
           if [ -n "$APPLE_CERTIFICATE_P12" ]; then :
           elif [ -n "$QUOTERM_CERTIFICATE_P12" ]; then echo "::notice::signed with Quoterm's own certificate, not notarized"
           else echo "::notice::no certificate: ad-hoc signed, not notarized"; fi
-          scripts/mac-sign 'target/${{ matrix.target }}/release/Herdr Core.app'
-          scripts/mac-sign 'target/${{ matrix.target }}/release/herdr-core'
+          scripts/mac-sign 'target/${{ matrix.target }}/release/Quoterm Core.app'
+          scripts/mac-sign 'target/${{ matrix.target }}/release/qc'
       # A tag never ships a build signed otherwise than meant (a silent ad-hoc
       # one when a secret is missing, another certificate): the core would
       # refuse it, or macOS would ask for privacy access again.
@@ -102,8 +102,8 @@ jobs:
         env:
           APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
         run: |
-          scripts/mac-check-signature 'target/${{ matrix.target }}/release/Herdr Core.app'
-          scripts/mac-check-signature 'target/${{ matrix.target }}/release/herdr-core'
+          scripts/mac-check-signature 'target/${{ matrix.target }}/release/Quoterm Core.app'
+          scripts/mac-check-signature 'target/${{ matrix.target }}/release/qc'
       - name: Notarize macOS bundle and standalone executable
         if: runner.os == 'macOS' && github.event_name == 'push' && github.ref_type == 'tag'
         env:
@@ -112,17 +112,17 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           if [ -z "$APPLE_API_KEY" ]; then echo "no notarization key: not notarized"; exit 0; fi
-          bash scripts/mac-notarize 'target/${{ matrix.target }}/release/Herdr Core.app'
-          bash scripts/mac-notarize 'target/${{ matrix.target }}/release/herdr-core'
+          bash scripts/mac-notarize 'target/${{ matrix.target }}/release/Quoterm Core.app'
+          bash scripts/mac-notarize 'target/${{ matrix.target }}/release/qc'
       - name: Pack
         if: runner.os != 'Windows'
         run: |
-          bin=target/${{ matrix.target }}/release/herdr-core
+          bin=target/${{ matrix.target }}/release/qc
           "$bin" --version # it runs on its own platform
           if [ "${{ runner.os }}" = Linux ]; then file "$bin" | grep -q 'static' || { file "$bin"; echo "not static"; exit 1; }; fi
           mkdir -p dist
-          if [ "${{ runner.os }}" = macOS ]; then bin="$(dirname "$bin")/Herdr Core.app"; fi
-          sh scripts/package "$bin" dist/herdr-core-${{ matrix.name }}.tar.gz
+          if [ "${{ runner.os }}" = macOS ]; then bin="$(dirname "$bin")/Quoterm Core.app"; fi
+          sh scripts/package "$bin" dist/quoterm-core-${{ matrix.name }}.tar.gz
       # Windows: a zip of the exe, Microsoft's ConPTY (Windows' own swallows
       # answers to programs) and its notices. Zipped by Windows' tar, which
       # is also what unpacks it.
@@ -130,24 +130,26 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $bin = "target/${{ matrix.target }}/release/herdr-core.exe"
+          $bin = "target/${{ matrix.target }}/release/qc.exe"
           & $bin --version
           if ($LASTEXITCODE) { throw "it does not run" }
           # A clean Windows has no Visual C++ runtime.
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($bin)).ToLower()
-          foreach ($dll in "vcruntime140", "msvcp140", "api-ms-win-crt-") { if ($text.Contains($dll)) { throw "herdr-core.exe imports $dll" } }
+          foreach ($dll in "vcruntime140", "msvcp140", "api-ms-win-crt-") { if ($text.Contains($dll)) { throw "qc.exe imports $dll" } }
           New-Item -ItemType Directory -Force stage/THIRD-PARTY-NOTICES, dist | Out-Null
           Copy-Item $bin stage/
+          # Releases before qc install herdr-core.exe from the zip (until the old names go).
+          Copy-Item $bin stage/herdr-core.exe
           Copy-Item LICENSE stage/
-          Copy-Item crates/herdr-core/THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES/herdr-core.txt
+          Copy-Item crates/herdr-core/THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES/quoterm-core.txt
           scripts/fetch-conpty.ps1 -Dest stage
           Copy-Item distribution/windows/* stage/THIRD-PARTY-NOTICES/
-          tar -a -cf dist/herdr-core-${{ matrix.name }}.zip -C stage herdr-core.exe conpty LICENSE THIRD-PARTY-NOTICES
+          tar -a -cf dist/quoterm-core-${{ matrix.name }}.zip -C stage qc.exe herdr-core.exe conpty LICENSE THIRD-PARTY-NOTICES
           if ($LASTEXITCODE) { throw "zip failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: herdr-core-${{ matrix.name }}
-          path: dist/herdr-core-${{ matrix.name }}.*
+          name: quoterm-core-${{ matrix.name }}
+          path: dist/quoterm-core-${{ matrix.name }}.*
           if-no-files-found: error
           retention-days: 7
 
@@ -172,11 +174,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: herdr-core-windows-x86_64
+          name: quoterm-core-windows-x86_64
           path: dist
       - run: |
           New-Item -ItemType Directory -Force stage | Out-Null
-          tar -xf dist/herdr-core-windows-x86_64.zip -C stage
+          tar -xf dist/quoterm-core-windows-x86_64.zip -C stage
           if ($LASTEXITCODE) { throw "unzip failed" }
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
@@ -188,22 +190,22 @@ jobs:
           endpoint: https://eus.codesigning.azure.net/
           signing-account-name: herdrsigning
           certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\stage\herdr-core.exe
+          files: ${{ github.workspace }}\stage\qc.exe,${{ github.workspace }}\stage\herdr-core.exe
           description: Herdr
           description-url: https://herdr.dev
       - name: Check the signature
         run: |
-          $sig = Get-AuthenticodeSignature stage\herdr-core.exe
+          $sig = Get-AuthenticodeSignature stage\qc.exe, stage\herdr-core.exe
           $sig | Format-List Status, StatusMessage, SignerCertificate
           if ($sig.Status -ne 'Valid') { exit 1 }
       - run: |
-          Remove-Item dist/herdr-core-windows-x86_64.zip
-          tar -a -cf dist/herdr-core-windows-x86_64.zip -C stage herdr-core.exe conpty LICENSE THIRD-PARTY-NOTICES
+          Remove-Item dist/quoterm-core-windows-x86_64.zip
+          tar -a -cf dist/quoterm-core-windows-x86_64.zip -C stage qc.exe herdr-core.exe conpty LICENSE THIRD-PARTY-NOTICES
           if ($LASTEXITCODE) { throw "zip failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: herdr-core-windows-x86_64
-          path: dist/herdr-core-windows-x86_64.zip
+          name: quoterm-core-windows-x86_64
+          path: dist/quoterm-core-windows-x86_64.zip
           if-no-files-found: error
           overwrite: true
           retention-days: 7
@@ -236,7 +238,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           awk -v heading="## [$version] - " 'index($0, heading) == 1 { found = 1; next } found && /^## / { exit } found' CHANGELOG.md > dist/notes.md
-          [ -s dist/notes.md ] || echo "herdr-core $version (Quoterm)" > dist/notes.md
+          [ -s dist/notes.md ] || echo "qc $version (Quoterm Core)" > dist/notes.md
           NOTES="$(awk '/^- / { sub(/^- /, ""); print; exit }' dist/notes.md)"
           export NOTES
           scripts/manifest dist > dist/manifest.json && cat dist/manifest.json
@@ -247,13 +249,13 @@ jobs:
       - name: GitHub pre-release
         run: |
           version=${GITHUB_REF_NAME#v}
-          files=(dist/herdr-core-*.tar.gz dist/herdr-core-*.zip dist/manifest.json)
+          files=(dist/quoterm-core-*.tar.gz dist/quoterm-core-*.zip dist/manifest.json)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release download "$GITHUB_REF_NAME" --dir published
             scripts/same-release published "${files[@]}"
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
-              --title "herdr-core $version (Quoterm)" --notes-file dist/notes.md "${files[@]}"
+              --title "qc $version (Quoterm Core)" --notes-file dist/notes.md "${files[@]}"
           fi
       - name: Release list (prerelease channel)
         run: |

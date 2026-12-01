@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const DETACH: &str = "HC_LAUNCHD_DETACH";
+const DETACH: &str = "QC_LAUNCHD_DETACH";
 const SENTINEL: &str = "--hc-launchd";
-const DIRECT: &str = "HC_LAUNCHD_DIRECT";
+const DIRECT: &str = "QC_LAUNCHD_DIRECT";
 const LAUNCHCTL: &str = "/bin/launchctl";
-const PREFIX: &str = "dev.herdr.core.";
+const PREFIX: &str = "tech.quot.core.";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -42,9 +42,9 @@ impl Inherited {
                 }
             }
         }
-        for key in [DETACH, DIRECT, "XPC_FLAGS", "_HC_RESPONSIBLE_PID"] {
-            env.remove(OsStr::new(key));
-            unset.push(key.as_bytes().to_vec());
+        for key in [DETACH, DIRECT, "XPC_FLAGS", "_QC_RESPONSIBLE_PID"].into_iter().flat_map(crate::legacy::both) {
+            env.remove(OsStr::new(&key));
+            unset.push(key.into_bytes());
         }
         if clean {
             // The launchd domain can supply defaults, but cannot pick another session.
@@ -52,8 +52,9 @@ impl Inherited {
                 super::SESSION_PATHS
                     .iter()
                     .chain(super::SSH_LOGIN)
-                    .filter(|&&key| !env.contains_key(OsStr::new(key)))
-                    .map(|key| key.as_bytes().to_vec()),
+                    .flat_map(|key| crate::legacy::both(key))
+                    .filter(|key| !env.contains_key(OsStr::new(key)))
+                    .map(String::into_bytes),
             );
         }
         env.insert("XPC_SERVICE_NAME".into(), "0".into());
@@ -135,7 +136,7 @@ pub fn startup() -> bool {
     if std::env::args_os().nth(1).as_deref() != Some(OsStr::new(SENTINEL)) {
         return false;
     }
-    let result = if let Some(socket) = std::env::var_os(DETACH) {
+    let result = if let Some(socket) = crate::legacy::var_os(DETACH) {
         detach(Path::new(&socket))
     } else if let Some(socket) = std::env::args_os().nth(2) {
         receive(Path::new(&socket))
@@ -143,7 +144,7 @@ pub fn startup() -> bool {
         return false;
     };
     if let Err(error) = result {
-        eprintln!("hc: launchd detach failed: {error}");
+        eprintln!("qc: launchd detach failed: {error}");
         std::process::exit(1);
     }
     true
@@ -152,7 +153,7 @@ pub fn startup() -> bool {
 /// Called only after parsing a real Cmd::Serve, so help/errors never launch.
 /// Also catches the first fixed core started directly by an OLD updater.
 pub fn prepare_core() {
-    let direct = std::env::var(DIRECT).ok().and_then(|pid| pid.parse::<u32>().ok()) == Some(super::parent_pid());
+    let direct = crate::legacy::var(DIRECT).and_then(|pid| pid.parse::<u32>().ok()) == Some(super::parent_pid());
     // Scope the bypass to its immediate launcher: an older binary may ignore
     // it and pass it on during a later update. That must not skip the escape.
     unsafe {
@@ -174,7 +175,7 @@ pub fn prepare_core() {
             if let Ok(paths) = crate::paths::Paths::from_env() {
                 fallback(&paths.state.join("core.log"), &error);
             } else {
-                eprintln!("hc: cannot move core startup to launchd: {error}");
+                eprintln!("qc: cannot move core startup to launchd: {error}");
             }
         }
     }
@@ -202,7 +203,7 @@ pub fn spawn(cmd: &mut Command, log: &Path, clean: bool) -> bool {
 }
 
 fn fallback(log: &Path, error: &io::Error) {
-    let reason = format!("hc: launchd startup failed; starting directly (may end with the launching app): {error}");
+    let reason = format!("qc: launchd startup failed; starting directly (may end with the launching app): {error}");
     eprintln!("{reason}");
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
         let _ = writeln!(file, "{reason}");
@@ -291,7 +292,10 @@ fn launch(cmd: &Command, log: &Path, clean: bool) -> io::Result<()> {
 
 fn detach(socket: &Path) -> io::Result<()> {
     let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.arg(SENTINEL).arg(socket).env_remove(DETACH);
+    cmd.arg(SENTINEL).arg(socket);
+    for key in crate::legacy::both(DETACH) {
+        cmd.env_remove(key);
+    }
     match unsafe { libc::fork() } {
         -1 => return Err(io::Error::last_os_error()),
         0 => {}
@@ -395,7 +399,7 @@ fn job_state(output: &str) -> String {
 impl Drop for Job {
     fn drop(&mut self) {
         if let Err(error) = self.remove() {
-            eprintln!("hc: cannot remove launchd job {}: {error}", self.target);
+            eprintln!("qc: cannot remove launchd job {}: {error}", self.target);
         }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
@@ -420,7 +424,7 @@ fn remove_stale(domain: &str, now: Duration) {
     for label in stale_labels(&list, now) {
         let target = format!("{domain}/{label}");
         if let Err(error) = launchctl(&[OsStr::new("bootout"), OsStr::new(&target)]) {
-            eprintln!("hc: cannot remove finished launchd job {target}: {error}");
+            eprintln!("qc: cannot remove finished launchd job {target}: {error}");
         }
     }
 }
@@ -451,7 +455,7 @@ fn remove_stale_dirs(root: &Path, now: Duration) {
             continue;
         }
         if let Err(error) = std::fs::remove_dir_all(&path) {
-            eprintln!("hc: cannot remove abandoned launchd directory {}: {error}", path.display());
+            eprintln!("qc: cannot remove abandoned launchd directory {}: {error}", path.display());
         }
     }
 }
@@ -464,7 +468,13 @@ fn stale_labels(list: &str, now: Duration) -> Vec<&str> {
                 return None;
             }
             let label = fields.nth(1)?;
-            let stamp = label.strip_prefix(PREFIX)?.rsplit_once('.')?.1.parse::<u128>().ok()?;
+            let stamp = label
+                .strip_prefix(PREFIX)
+                .or_else(|| label.strip_prefix(crate::legacy::OLD_LABEL))?
+                .rsplit_once('.')?
+                .1
+                .parse::<u128>()
+                .ok()?;
             (now.as_nanos().saturating_sub(stamp) >= Duration::from_secs(60).as_nanos()).then_some(label)
         })
         .collect()
@@ -606,7 +616,7 @@ mod tests {
 
     #[test]
     fn environment_transfer_preserves_arbitrary_unix_bytes_and_removals() {
-        let mut cmd = Command::new("hc");
+        let mut cmd = Command::new("qc");
         cmd.env("LESS_TERMCAP_md", OsStr::from_bytes(b"\x1b[1m\r\xff"))
             .env_remove("HOME")
             .env(DETACH, "old")
@@ -626,13 +636,13 @@ mod tests {
 
     #[test]
     fn an_implicit_launch_overlays_the_launchd_environment() {
-        let mut cmd = Command::new("hc");
+        let mut cmd = Command::new("qc");
         cmd.env("EDITOR", "login-editor").env_remove("REMOVE_ME");
         let inherited = Inherited::capture(&cmd, true).unwrap();
         let mut manager: BTreeMap<OsString, OsString> = [
             ("MANAGER_ONLY", "desktop"),
             ("EDITOR", "desktop-editor"),
-            ("HC_SOCKET", "/wrong.sock"),
+            ("QC_SOCKET", "/wrong.sock"),
             ("SSH_CONNECTION", "old login"),
             ("REMOVE_ME", "old value"),
         ]
@@ -649,7 +659,7 @@ mod tests {
         }
         assert_eq!(manager.get(OsStr::new("MANAGER_ONLY")).unwrap(), "desktop");
         assert_eq!(manager.get(OsStr::new("EDITOR")).unwrap(), "login-editor");
-        for key in ["HC_SOCKET", "SSH_CONNECTION", "REMOVE_ME"] {
+        for key in ["QC_SOCKET", "SSH_CONNECTION", "REMOVE_ME"] {
             assert!(!manager.contains_key(OsStr::new(key)), "{key}");
         }
     }
@@ -706,7 +716,7 @@ mod tests {
 
     #[test]
     fn an_older_target_rejects_the_job_instead_of_starting_a_default_core() {
-        let Some(old) = std::env::var_os("HC_OLD_BIN") else { return };
+        let Some(old) = crate::legacy::var_os("QC_OLD_BIN") else { return };
         let domain = format!("gui/{}", unsafe { libc::getuid() });
         if launchctl(&[OsStr::new("print"), OsStr::new(&domain)]).is_err() {
             return;
