@@ -34,6 +34,7 @@ test:
 [unix]
 lint:
     cargo fmt --all -- --check
+    perl scripts/quoterm-rename --check
     cargo deny check
     cargo clippy --locked --all-targets -- -D warnings
     ZIG="$PWD/scripts/zig-stub.sh" CARGO_TARGET_DIR=target/lint-windows cargo clippy --locked --target x86_64-pc-windows-msvc --all-targets -- -D warnings

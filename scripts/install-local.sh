@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 nice -n 10 cargo build --release
-bin="${QC_INSTALL_DIR:-$HOME/.local/bin}"
+bin="${QC_INSTALL_DIR:-${HC_INSTALL_DIR:-$HOME/.local/bin}}"
 mkdir -p "$bin"
 if [ "$(uname -s)" = Darwin ]; then
   app="target/release/Quoterm Core.app"
@@ -16,6 +16,8 @@ if [ "$(uname -s)" = Darwin ]; then
 else
   install -m 755 target/release/qc "$bin/qc.new"
   mv -f "$bin/qc.new" "$bin/qc"
+  # Until the old names go: herdr-core (an older core restarts by that path) and hc link to qc.
+  if [ ! -L "$bin/herdr-core" ]; then ln -s qc "$bin/.herdr-core.$$" && mv -f "$bin/.herdr-core.$$" "$bin/herdr-core"; fi
 fi
-[ -e "$bin/hc" ] || [ -L "$bin/hc" ] || ln -s herdr-core "$bin/hc"
+[ -e "$bin/hc" ] || [ -L "$bin/hc" ] || ln -s qc "$bin/hc"
 sh scripts/restart-core.sh "$bin/qc"

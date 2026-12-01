@@ -59,6 +59,7 @@ esac
 # lint job (Windows clippy only where that target's std is installed).
 lint=ok
 step fmt cargo fmt --all -- --check || lint=fail
+step rename perl scripts/quoterm-rename --check || lint=fail
 step deny cargo deny check || lint=fail
 if [ -d "$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc" ]; then
     step clippy-windows env ZIG="$root/scripts/zig-stub.sh" CARGO_TARGET_DIR=target/lint-windows \

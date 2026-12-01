@@ -6,7 +6,7 @@
 # survive updates. Without either, ad-hoc.
 set -euo pipefail
 
-bin=${1:?usage: mac-sign herdr-core}
+bin=${1:?usage: mac-sign qc|Quoterm Core.app}
 root=$(cd "$(dirname "$0")/.." && pwd)
 options=(--options runtime --entitlements "$root/distribution/macos-entitlements.plist" --identifier dev.herdr.core)
 sign_target() {

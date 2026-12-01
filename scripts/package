@@ -3,24 +3,30 @@
 set -eu
 export COPYFILE_DISABLE=1
 if [ "$#" -ne 2 ]; then
-    echo "usage: scripts/package <herdr-core binary> <output.tar.gz>" >&2
+    echo "usage: scripts/package <qc binary or Quoterm Core.app> <output.tar.gz>" >&2
     exit 2
 fi
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/var/tmp}/hc-package.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/qc-package.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 if [ -d "$1/Contents/MacOS" ]; then
     cp -R "$1" "$work/Quoterm Core.app"
     # Old updaters install only this standalone signature. The bundle executable
     # is resource-sealed and cannot be copied out without invalidating it.
-    cp "$(dirname "$1")/herdr-core" "$work/herdr-core"
+    cp "$(dirname "$1")/qc" "$work/qc"
+    # Releases before qc look for Herdr Core.app (until the old names go).
+    ln -s 'Quoterm Core.app' "$work/Herdr Core.app"
+    bundle="Quoterm Core.app Herdr Core.app"
 else
-    cp "$1" "$work/herdr-core"
+    cp "$1" "$work/qc"
+    bundle=
 fi
+# Releases before qc install the root herdr-core (until the old names go).
+ln -s qc "$work/herdr-core"
 cp "$root/LICENSE" "$work/LICENSE"
 cp "$root/crates/herdr-core/THIRD-PARTY-NOTICES" "$work/THIRD-PARTY-NOTICES"
-if [ -d "$work/Quoterm Core.app" ]; then
-    tar -czf "$2" -C "$work" herdr-core 'Quoterm Core.app' LICENSE THIRD-PARTY-NOTICES
+if [ -n "$bundle" ]; then
+    tar -czf "$2" -C "$work" qc herdr-core 'Quoterm Core.app' 'Herdr Core.app' LICENSE THIRD-PARTY-NOTICES
 else
-    tar -czf "$2" -C "$work" herdr-core LICENSE THIRD-PARTY-NOTICES
+    tar -czf "$2" -C "$work" qc herdr-core LICENSE THIRD-PARTY-NOTICES
 fi

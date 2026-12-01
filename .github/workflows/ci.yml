@@ -62,6 +62,8 @@ jobs:
           cache-bin: false
           save-if: ${{ env.SAVE_CACHES }}
       - run: cargo fmt --all -- --check
+      # The hc -> qc rename stays whole: new text says qc (scripts/quoterm-rename).
+      - run: perl scripts/quoterm-rename --check
       # Advisories (RustSec), licenses, sources: deny.toml.
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
         with:

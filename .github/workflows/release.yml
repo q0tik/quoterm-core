@@ -138,11 +138,13 @@ jobs:
           foreach ($dll in "vcruntime140", "msvcp140", "api-ms-win-crt-") { if ($text.Contains($dll)) { throw "qc.exe imports $dll" } }
           New-Item -ItemType Directory -Force stage/THIRD-PARTY-NOTICES, dist | Out-Null
           Copy-Item $bin stage/
+          # Releases before qc install herdr-core.exe from the zip (until the old names go).
+          Copy-Item $bin stage/herdr-core.exe
           Copy-Item LICENSE stage/
-          Copy-Item crates/herdr-core/THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES/herdr-core.txt
+          Copy-Item crates/herdr-core/THIRD-PARTY-NOTICES stage/THIRD-PARTY-NOTICES/quoterm-core.txt
           scripts/fetch-conpty.ps1 -Dest stage
           Copy-Item distribution/windows/* stage/THIRD-PARTY-NOTICES/
-          tar -a -cf dist/quoterm-core-${{ matrix.name }}.zip -C stage qc.exe conpty LICENSE THIRD-PARTY-NOTICES
+          tar -a -cf dist/quoterm-core-${{ matrix.name }}.zip -C stage qc.exe herdr-core.exe conpty LICENSE THIRD-PARTY-NOTICES
           if ($LASTEXITCODE) { throw "zip failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -188,17 +190,17 @@ jobs:
           endpoint: https://eus.codesigning.azure.net/
           signing-account-name: herdrsigning
           certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\stage\qc.exe
+          files: ${{ github.workspace }}\stage\qc.exe,${{ github.workspace }}\stage\herdr-core.exe
           description: Herdr
           description-url: https://herdr.dev
       - name: Check the signature
         run: |
-          $sig = Get-AuthenticodeSignature stage\qc.exe
+          $sig = Get-AuthenticodeSignature stage\qc.exe, stage\herdr-core.exe
           $sig | Format-List Status, StatusMessage, SignerCertificate
           if ($sig.Status -ne 'Valid') { exit 1 }
       - run: |
           Remove-Item dist/quoterm-core-windows-x86_64.zip
-          tar -a -cf dist/quoterm-core-windows-x86_64.zip -C stage qc.exe conpty LICENSE THIRD-PARTY-NOTICES
+          tar -a -cf dist/quoterm-core-windows-x86_64.zip -C stage qc.exe herdr-core.exe conpty LICENSE THIRD-PARTY-NOTICES
           if ($LASTEXITCODE) { throw "zip failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -236,7 +238,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           awk -v heading="## [$version] - " 'index($0, heading) == 1 { found = 1; next } found && /^## / { exit } found' CHANGELOG.md > dist/notes.md
-          [ -s dist/notes.md ] || echo "herdr-core $version (Quoterm)" > dist/notes.md
+          [ -s dist/notes.md ] || echo "qc $version (Quoterm Core)" > dist/notes.md
           NOTES="$(awk '/^- / { sub(/^- /, ""); print; exit }' dist/notes.md)"
           export NOTES
           scripts/manifest dist > dist/manifest.json && cat dist/manifest.json
@@ -253,7 +255,7 @@ jobs:
             scripts/same-release published "${files[@]}"
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
-              --title "herdr-core $version (Quoterm)" --notes-file dist/notes.md "${files[@]}"
+              --title "qc $version (Quoterm Core)" --notes-file dist/notes.md "${files[@]}"
           fi
       - name: Release list (prerelease channel)
         run: |
