@@ -13,7 +13,7 @@ pub fn holder_startup() {
     if std::env::args_os().nth(1).as_deref() != Some(OsStr::new("hold")) {
         return;
     }
-    let marked = std::env::var(MARKER).ok() == Some(std::process::id().to_string());
+    let marked = crate::legacy::var(MARKER) == Some(std::process::id().to_string());
     unsafe { std::env::remove_var(MARKER) };
     if marked {
         return;

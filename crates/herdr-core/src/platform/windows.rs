@@ -272,13 +272,13 @@ pub fn connect_error(error: &io::Error, existing_only: bool) -> Option<crate::rp
         Some(crate::rpc::RpcError::new(
             "unavailable",
             format!("the Windows core exists but this process cannot access its pipe: {error}"),
-            "if it was started elevated or over SSH, stop it with 'qc server stop' in an elevated terminal on that Windows machine, then open Herdr or run 'qc server start' in a normal desktop terminal",
+            "if it was started elevated or over SSH, stop it with 'qc server stop' in an elevated terminal on that Windows machine, then open Quoterm or run 'qc server start' in a normal desktop terminal",
         ))
     } else if existing_only {
         Some(crate::rpc::RpcError::new(
             "unavailable",
             format!("the Windows core is not reachable: {error}"),
-            "open Herdr on that Windows machine, or run 'qc server start' there",
+            "open Quoterm on that Windows machine, or run 'qc server start' there",
         ))
     } else {
         None
@@ -409,6 +409,21 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     check(unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) })
 }
 
+/// Windows can't trade two entries in one step.
+pub fn exchange(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+/// A symbolic link at `at` to `target` (relative to `at`'s folder). Needs
+/// Developer Mode or an elevated user; without either it fails.
+pub fn link(target: &Path, at: &Path) -> io::Result<()> {
+    if at.parent().unwrap_or(Path::new(".")).join(target).is_dir() {
+        std::os::windows::fs::symlink_dir(target, at)
+    } else {
+        std::os::windows::fs::symlink_file(target, at)
+    }
+}
+
 pub fn try_lock(file: &File) -> bool {
     unsafe {
         let mut ov: OVERLAPPED = zeroed();
@@ -433,13 +448,16 @@ pub fn make_executable(_: &Path) -> io::Result<()> {
 
 /// The files of a release, as they sit beside qc.exe.
 const RELEASE: [&str; 3] = ["qc.exe", r"conpty\conpty.dll", r"conpty\x64\OpenConsole.exe"];
+/// Names an install may have beside qc.exe, links to it (hc.exe, herdr-core.exe: until the old names go).
+const ALIASES: [&str; 3] = ["qc.exe", "hc.exe", "herdr-core.exe"];
 
 /// Puts the release whose qc.exe is `from` where `dest`'s folder
 /// is. Windows won't overwrite a running file but will rename one: every
 /// file is staged and checked first, then each old one is moved aside and
 /// the new one moved in; any failure moves everything back. Moved-aside
-/// files go on the next update. `hc.exe`, if it is a link to qc.exe,
-/// is linked to the new one.
+/// files go on the next update. `dest` is qc.exe, or herdr-core.exe from
+/// before qc. Each of [`ALIASES`] beside it that is a link to it is linked to
+/// the new one, and qc.exe is added beside an older herdr-core.exe.
 pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::Result<()> {
     let dir = dest.parent().ok_or_else(|| io::Error::other("no folder"))?;
     let src = from.parent().ok_or_else(|| io::Error::other("no folder"))?;
@@ -466,8 +484,9 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
                     && hex.bytes().all(|b| b.is_ascii_hexdigit())
             })
         };
-        let ours = ["qc.exe", "conpty.dll", "openconsole.exe", "hc.exe"]
+        let ours = ["conpty.dll", "openconsole.exe"]
             .iter()
+            .chain(&ALIASES)
             .flat_map(|f| ["old", "new", "failed"].map(|w| format!("{f}.{w}-")))
             .any(|prefix| name.strip_prefix(&prefix).is_some_and(tagged));
         if ours {
@@ -476,17 +495,22 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
     }
     let tag = format!("{}-{}", std::process::id(), crate::platform::random_hex());
     let aside = |p: &Path, what: &str| PathBuf::from(format!("{}.{what}-{tag}", p.display()));
-    let exe = dir.join(RELEASE[0]);
-    let qc = dir.join("hc.exe");
+    let exe = dir.join(dest.file_name().unwrap_or(RELEASE[0].as_ref()));
     let linked = |a: &Path, b: &Path| matches!((std::fs::metadata(a), std::fs::metadata(b)), (Ok(a), Ok(b)) if file_identity(&a) == file_identity(&b));
-    let hc_ours = linked(&qc, &exe);
+    let aliases: Vec<PathBuf> = ALIASES
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|alias| !alias.as_os_str().eq_ignore_ascii_case(exe.as_os_str()))
+        .filter(|alias| linked(alias, &exe) || (alias.ends_with(RELEASE[0]) && !alias.exists()))
+        .collect();
 
     // (staged, final) pairs, all staged before anything moves.
     let mut staged: Vec<(PathBuf, PathBuf)> = Vec::new();
     let stage = || -> io::Result<Vec<(PathBuf, PathBuf)>> {
         let mut done = Vec::new();
         for rel in RELEASE {
-            let (from, to) = (src.join(rel), dir.join(rel));
+            let (from, to) =
+                if rel == RELEASE[0] { (from.to_path_buf(), exe.clone()) } else { (src.join(rel), dir.join(rel)) };
             if !from.is_file() {
                 continue; // a bare exe (an app's own build): its ConPTY stays
             }
@@ -501,9 +525,9 @@ pub fn swap_in(from: &Path, dest: &Path, works: impl Fn(&Path) -> bool) -> io::R
         if !staged.first().is_some_and(|(s, _)| works(s)) {
             return Err(io::Error::from(io::ErrorKind::InvalidData));
         }
-        if hc_ours {
-            std::fs::hard_link(&staged[0].0, aside(&qc, "new"))?;
-            staged.push((aside(&qc, "new"), hc.clone()));
+        for alias in &aliases {
+            std::fs::hard_link(&staged[0].0, aside(alias, "new"))?;
+            staged.push((aside(alias, "new"), alias.clone()));
         }
         Ok(())
     })();

@@ -150,7 +150,7 @@ pub fn tick(book: &Book, now: u64) -> Vec<Action> {
 /// Debug builds (tests) may shorten the wait: `QC_OWED_FORGET_MS`.
 fn forgotten_after() -> u64 {
     #[cfg(debug_assertions)]
-    if let Some(ms) = std::env::var("QC_OWED_FORGET_MS").ok().and_then(|v| v.parse().ok()) {
+    if let Some(ms) = crate::legacy::var("QC_OWED_FORGET_MS").and_then(|v| v.parse().ok()) {
         return ms;
     }
     FORGOTTEN_AFTER_MS

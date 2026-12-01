@@ -30,7 +30,7 @@ use server::*;
 use update::*;
 
 #[derive(Parser)]
-#[command(name = "qc", version, about = "herdr-core: a terminal runtime for coding agents")]
+#[command(name = "qc", version, about = "qc (Quoterm Core): a terminal runtime for coding agents")]
 struct Cli {
     /// JSON output even in a terminal.
     #[arg(long, global = true)]
@@ -127,7 +127,7 @@ enum Cmd {
     Templates,
     /// Swap this qc for another build and restart (terminals keep running).
     Update {
-        /// A herdr-core binary to use (default: download the latest release).
+        /// A qc binary to use (default: download the latest release).
         #[arg(long, value_name = "FILE", conflicts_with = "version")]
         from: Option<std::path::PathBuf>,
         /// At least this release (`0.1.4`): nothing changes when this qc is
@@ -177,9 +177,19 @@ pub fn main() -> i32 {
     let daemon = crate::platform::daemon_startup();
     client::remember_exe();
     let args: Vec<_> = if daemon { vec!["serve".into()] } else { std::env::args_os().skip(1).collect() };
+    if let Some(line) =
+        std::env::args_os().next().and_then(|argv0| crate::legacy::warning(&argv0, args.first().map(|a| a.as_os_str())))
+    {
+        eprintln!("{line}");
+    }
     match args.iter().map(|a| a.to_str()).collect::<Vec<_>>().as_slice() {
         [Some("--help" | "-h" | "help")] => {
             print!("{HELP}");
+            return 0;
+        }
+        [Some("--version" | "-V")] => {
+            // qc says qc; by an old name it says what older updaters check for.
+            println!("{} {}", crate::legacy::version_name(), env!("CARGO_PKG_VERSION"));
             return 0;
         }
         [Some("--skill")] => {

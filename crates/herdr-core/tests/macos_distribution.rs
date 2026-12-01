@@ -5,7 +5,7 @@ mod common;
 
 use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -103,7 +103,7 @@ fn mac_sign_uses_runtime_and_entitlements_even_for_ad_hoc_builds() {
 #[test]
 fn release_archive_binaries_verify_independently() {
     let s = Scratch::new();
-    let bin = s.root.join("herdr-core");
+    let bin = s.root.join("qc");
     let app = s.root.join("Quoterm Core.app");
     std::fs::copy(env!("CARGO_BIN_EXE_qc"), &bin).unwrap();
     if !cfg!(target_os = "macos") {
@@ -128,8 +128,13 @@ fn release_archive_binaries_verify_independently() {
     let extracted = s.root.join("extracted");
     std::fs::create_dir(&extracted).unwrap();
     assert!(Command::new("tar").arg("-xzf").arg(archive).arg("-C").arg(&extracted).status().unwrap().success());
-    let standalone = s.root.join("bare-herdr-core");
-    std::fs::rename(extracted.join("herdr-core"), &standalone).unwrap();
+    // Releases before qc look for these names: links, until the old names go.
+    assert_eq!(std::fs::read_link(extracted.join("herdr-core")).unwrap(), Path::new("qc"));
+    assert_eq!(std::fs::read_link(extracted.join("Herdr Core.app")).unwrap(), Path::new("Quoterm Core.app")); // qc's old bundle name
+    let macos = extracted.join("Quoterm Core.app/Contents/MacOS");
+    assert_eq!(std::fs::read_link(macos.join("herdr-core")).unwrap(), Path::new("qc"));
+    let standalone = s.root.join("bare-qc");
+    std::fs::rename(extracted.join("qc"), &standalone).unwrap();
     for path in [extracted.join("Quoterm Core.app"), standalone] {
         let out = Command::new("codesign")
             .args(["--verify", "--strict"])

@@ -6,12 +6,8 @@ use std::process::Command;
 type Reference = BTreeMap<String, String>;
 
 fn read_help(words: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_qc"))
-        .args(words)
-        .env("NO_COLOR", "1")
-        .env("COLUMNS", "100")
-        .output()
-        .unwrap();
+    let output =
+        Command::new(env!("CARGO_BIN_EXE_qc")).args(words).env("NO_COLOR", "1").env("COLUMNS", "100").output().unwrap();
     assert!(output.status.success(), "help {words:?}: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8(output.stdout)
         .unwrap()
@@ -193,7 +189,7 @@ fn checker_catches_drift_without_treating_program_arguments_as_hc_flags() {
     ] {
         assert!(check_span(bad, &reference).is_err(), "{bad}");
     }
-    let errors = check_markdown("README.md", "prose qc nonsense\n`qc nope`\n```sh\nhc ls --oops\n```", &reference);
+    let errors = check_markdown("README.md", "prose qc nonsense\n`qc nope`\n```sh\nqc ls --oops\n```", &reference);
     assert_eq!(errors.len(), 2);
     assert!(errors[0].starts_with("README.md:2:"));
     assert!(errors[1].starts_with("README.md:4:"));

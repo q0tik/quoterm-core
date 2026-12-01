@@ -107,18 +107,20 @@ pub fn members(tokens: &[String]) -> Vec<i32> {
     if tokens.is_empty() {
         return Vec::new();
     }
-    let entries: std::collections::HashSet<Vec<u8>> =
-        tokens.iter().map(|t| format!("{VAR}={t}").into_bytes()).collect();
-    let runtime = format!("{RUNTIME}=1").into_bytes();
+    // Programs an older core started carry the HC_ names.
+    let entries: std::collections::HashSet<Vec<u8>> = crate::legacy::both(VAR)
+        .flat_map(|var| tokens.iter().map(move |t| format!("{var}={t}").into_bytes()))
+        .collect();
+    let runtime: Vec<Vec<u8>> = crate::legacy::both(RUNTIME).map(|var| format!("{var}=1").into_bytes()).collect();
     let me = std::process::id() as i32;
-    let (mut set, mut qc) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+    let (mut set, mut ours) = (std::collections::HashSet::new(), std::collections::HashSet::new());
     let live: Vec<(i32, i32, u64)> = processes().into_iter().filter(|(pid, ..)| *pid != me).collect();
     let oldest = oldest(tokens);
     for &(pid, ..) in live.iter().filter(|(.., started)| *started >= oldest) {
         let Some(env) = environ(pid) else { continue };
         let mut vars = env.split(|b| *b == 0);
-        if vars.clone().any(|e| e == runtime) {
-            hc.insert(pid);
+        if vars.clone().any(|e| runtime.iter().any(|r| r == e)) {
+            ours.insert(pid);
         } else if vars.any(|e| entries.contains(e)) {
             set.insert(pid);
         }
@@ -127,7 +129,7 @@ pub fn members(tokens: &[String]) -> Vec<i32> {
         let before = set.len();
         let children: Vec<i32> = live
             .iter()
-            .filter(|(pid, ppid, _)| set.contains(ppid) && !hc.contains(pid))
+            .filter(|(pid, ppid, _)| set.contains(ppid) && !ours.contains(pid))
             .map(|(pid, ..)| *pid)
             .collect();
         set.extend(children);

@@ -492,7 +492,7 @@ impl JsonSchema for Public {
 
 /// `RETAIN_MS`, or `QC_RETAIN_MS` (tests can't wait a day).
 fn retain_ms() -> u64 {
-    std::env::var("QC_RETAIN_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(RETAIN_MS)
+    crate::legacy::var("QC_RETAIN_MS").and_then(|v| v.parse().ok()).unwrap_or(RETAIN_MS)
 }
 
 fn is_zero(n: &u64) -> bool {

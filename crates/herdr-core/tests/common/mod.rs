@@ -77,6 +77,14 @@ impl Session {
             .env("XDG_STATE_HOME", self.root.join("state"))
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .envs(self.env.iter().cloned());
+        // An older release's binary (upgrade tests) reads only the HC_ names of QC_ variables.
+        for (key, value) in [("QC_SESSION".to_string(), "test".to_string())].iter().chain(&self.env) {
+            if key == "QC_RELEASES_URL" {
+                cmd.env("HERDR_RELEASES_URL", value); // QC_RELEASES_URL's older name
+            } else if let Some(name) = key.strip_prefix("QC_") {
+                cmd.env(format!("HC_{name}"), value); // QC_ wins in qc itself
+            }
+        }
         cmd
     }
 
@@ -242,7 +250,7 @@ pub fn fake_ssh(local: &Session, hosts: &[(&str, &Session)]) -> (String, String)
         // `<root>/fakebin` first: a test can give a machine its own `uname`.
         let bin_dir = format!("{r}/fakebin:{}", s.bin.parent().unwrap().display());
         cases.push_str(&format!(
-            "  *{host}*) exec env -i HOME={r} PATH={bin_dir}:/usr/bin:/bin QC_SESSION=test QC_SETTLE_MS=0 \
+            "  *{host}*) exec env -i HOME={r} PATH={bin_dir}:/usr/bin:/bin QC_SESSION=test QC_SETTLE_MS=0 HC_SESSION=test HC_SETTLE_MS=0 \
              XDG_RUNTIME_DIR={r}/run XDG_STATE_HOME={r}/state XDG_CONFIG_HOME={r}/config sh -c \"$*\" ;;\n"
         ));
     }

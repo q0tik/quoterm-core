@@ -175,7 +175,7 @@ pub(super) async fn start(
         st.link(id).expect("assigned holder").send(&proto::json_frame(proto::SPAWN, id, &spawn));
         (id, rx)
     };
-    let spawn_ms = std::env::var("QC_SPAWN_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(10_000);
+    let spawn_ms = crate::legacy::var("QC_SPAWN_MS").and_then(|v| v.parse().ok()).unwrap_or(10_000);
     let spawned = tokio::time::timeout(Duration::from_millis(spawn_ms), rx).await;
     let mut st = core.lock();
     match spawned {
@@ -213,10 +213,15 @@ pub(crate) fn terminal_env(
     mut env: BTreeMap<String, String>,
     resume: Option<&crate::resume::Resume>,
 ) -> (BTreeMap<String, String>, String) {
-    env.insert("QC_TERMINAL_ID".into(), crate::terminals::address(id));
-    env.insert("QC_TERMINAL_SOCKET".into(), core.paths.socket.display().to_string());
     let scope = crate::sweep::token();
-    env.insert(crate::sweep::VAR.into(), scope.clone());
+    let ours = [
+        ("QC_TERMINAL_ID", crate::terminals::address(id)),
+        ("QC_TERMINAL_SOCKET", core.paths.socket.display().to_string()),
+        (crate::sweep::VAR, scope.clone()),
+    ];
+    for (name, value) in ours {
+        env.extend(crate::legacy::both(name).map(|key| (key, value.clone())));
+    }
     // Preserve the requested spelling, including symlinks.
     env.insert("PWD".into(), cwd.into());
     if let Some(resume) = resume {
@@ -243,7 +248,9 @@ pub(crate) fn child_env(base: BTreeMap<String, String>, extra: BTreeMap<String, 
         .into_iter()
         .filter(|(k, _)| {
             identity_key(k).is_none()
-                && !["QC_TERMINAL_ID", crate::sweep::VAR, crate::sweep::RUNTIME].contains(&k.as_str())
+                && !["QC_TERMINAL_ID", crate::sweep::VAR, crate::sweep::RUNTIME]
+                    .iter()
+                    .any(|n| crate::legacy::is_var(k.as_ref(), n))
         })
         .collect();
     env.insert("TERM".into(), "xterm-256color".into());
@@ -252,8 +259,8 @@ pub(crate) fn child_env(base: BTreeMap<String, String>, extra: BTreeMap<String, 
     let extra = extra.into_iter().map(|(key, value)| (identity_key(&key).map_or(key, str::to_owned), value)).collect();
     crate::platform::merge_env(&mut env, extra);
     env.retain(|key, _| !crate::platform::resume_env(key.as_ref()));
-    if let Ok(session) = std::env::var("QC_SESSION") {
-        env.insert("QC_SESSION".into(), session);
+    if let Some(session) = crate::legacy::var("QC_SESSION") {
+        env.extend(crate::legacy::both("QC_SESSION").map(|key| (key, session.clone())));
     }
     if let Some(lang) = crate::locale::for_programs(&env) {
         env.insert("LANG".into(), lang); // a core started from Finder has none

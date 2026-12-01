@@ -17,7 +17,7 @@ const TICK: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 5 });
 
 /// `QC_BOT_SLEEP_MS` / `QC_BOT_EVICT_MS` shorten the waits (tests).
 fn ms(var: &str, default: u64) -> u64 {
-    std::env::var(var).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    crate::legacy::var(var).and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
 /// One bot conversation as the book has it.
@@ -279,13 +279,19 @@ pub(crate) async fn wake_one(core: &Arc<Core>, c: &Conv, fresh: bool) -> Result<
         None => (vec!["sh".into(), "-c".into(), bot.template.command.clone()], bot.cwd.display().to_string()),
     };
     let dir = super::dir(&core.paths).join(&c.bot);
-    let params = json!({
+    let mut params = json!({
         "argv": argv,
         "cwd": cwd,
         "no_parent": true,
         "labels": {"bot": c.bot, "conv": c.thread, "kind": c.kind},
-        "env": {"QC_BOT": c.bot, "QC_BOT_DIR": dir.display().to_string(), "QC_CONV": c.thread},
     });
+    for (name, value) in
+        [("QC_BOT", c.bot.clone()), ("QC_BOT_DIR", dir.display().to_string()), ("QC_CONV", c.thread.clone())]
+    {
+        for key in crate::legacy::both(name) {
+            params["env"][key] = value.clone().into();
+        }
+    }
     let call = crate::api::Call { core, conn: None, plain: None };
     let started = Box::pin(crate::api::dispatch(&call, "terminal.run", params)).await;
     let started = match started {

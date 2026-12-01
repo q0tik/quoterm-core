@@ -13,16 +13,16 @@ pub(super) enum ServerCmd {
     /// If the core is stopped, it starts with the platform's default environment.
     /// Use --fresh to take this shell's environment.
     Restart {
-        /// Take this shell's environment for new terminals; run from a terminal outside Herdr.
+        /// Take this shell's environment for new terminals; run from a terminal outside Quoterm.
         #[arg(long)]
         fresh: bool,
     },
 }
 
 pub(super) fn restart(paths: &Paths, fresh: bool) -> Result<(), RpcError> {
-    if fresh && std::env::var_os("QC_TERMINAL_ID").is_some() {
+    if fresh && crate::legacy::var_os("QC_TERMINAL_ID").is_some() {
         eprintln!(
-            "qc: this shell carries Herdr's environment; run --fresh from a terminal outside Herdr or unset unwanted variables first"
+            "qc: this shell carries Quoterm's environment; run --fresh from a terminal outside Quoterm or unset unwanted variables first"
         );
     }
     let environment: std::collections::BTreeMap<_, _> =

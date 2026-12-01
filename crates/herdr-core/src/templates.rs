@@ -125,7 +125,7 @@ pub struct FirstMessage {
 }
 
 pub(crate) fn ready_timeout() -> Duration {
-    let ms = std::env::var("QC_READY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(60_000);
+    let ms = crate::legacy::var("QC_READY_MS").and_then(|v| v.parse().ok()).unwrap_or(60_000);
     Duration::from_millis(ms)
 }
 

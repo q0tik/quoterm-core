@@ -4,7 +4,7 @@ fn the_installable_stub_is_a_valid_skill() {
     let stub = include_str!("../../../skills/quoterm-core/SKILL.md");
     let mut lines = stub.lines();
     assert_eq!(lines.next(), Some("---"));
-    assert_eq!(lines.next(), Some("name: herdr-core"));
+    assert_eq!(lines.next(), Some("name: quoterm-core"));
     let description = lines.next().unwrap().strip_prefix("description: ").unwrap();
     let description: String = serde_json::from_str(description).expect("quoted YAML description");
     assert!(!description.is_empty() && description.chars().count() < 1024);

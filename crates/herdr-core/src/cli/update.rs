@@ -2,10 +2,11 @@
 
 use super::*;
 
-/// What a binary says it is (`qc 0.2.0`), if it is a working qc.
+/// What a binary says it is (`qc 0.2.0`; older builds and old names say `hc 0.2.0`), if it is a working qc.
 pub(super) fn version_of(path: &std::path::Path) -> Option<String> {
     let out = std::process::Command::new(path).arg("--version").stdin(std::process::Stdio::null()).output().ok()?;
     let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let v = v.strip_prefix("hc ").map_or(v.clone(), |n| format!("qc {n}"));
     (out.status.success() && v.starts_with("qc ")).then_some(v)
 }
 
@@ -39,7 +40,7 @@ fn version_key(s: &str) -> Option<(u64, u64, u64, u64)> {
 /// `qc 0.1.9` is older than `qc 0.2.0`, `qc 0.1.9` than `qc 0.1.9-qt.1`;
 /// anything unparsed is not older.
 pub(super) fn older(a: &str, b: &str) -> bool {
-    let key = |v: &str| version_key(v.strip_prefix("qc ")?);
+    let key = |v: &str| version_key(v.strip_prefix("qc ").or_else(|| v.strip_prefix("hc "))?);
     matches!((key(a), key(b)), (Some(a), Some(b)) if a < b)
 }
 

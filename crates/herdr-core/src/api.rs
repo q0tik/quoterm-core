@@ -235,7 +235,7 @@ methods! { Ctx<'_>;
         errors ["usage", "invalid_params", "not_found", "not_yours", "not_an_agent", "closed", "conflict", "internal"];
     "machine.add" => machine_add, MachineAddParams => crate::machines::Machine,
         "Add another machine: dial it over ssh, check that qc answers there, and keep it under a name.",
-        errors ["invalid_params", "name_taken", "already_added", "unreachable", "hc_missing", "incompatible"];
+        errors ["invalid_params", "name_taken", "already_added", "unreachable", "qc_missing", "incompatible"];
     "machine.list" => machine_list, Empty => MachineListResult,
         "The machines this core has added.",
         errors [];

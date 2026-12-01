@@ -54,8 +54,8 @@ pub(super) fn machine(
                 crate::machines::login(paths, reach)?;
             }
             let m = match call("machine.add", to(&p)) {
-                Err(e) if (p.install || at_terminal()) && matches!(e.kind.as_str(), "hc_missing" | "incompatible") => {
-                    let what = if e.kind == "hc_missing" { "has no qc" } else { "has a qc too old to talk to" };
+                Err(e) if (p.install || at_terminal()) && matches!(e.kind.as_str(), "qc_missing" | "incompatible") => {
+                    let what = if e.kind == "qc_missing" { "has no qc" } else { "has a qc too old to talk to" };
                     if !p.install {
                         eprint!("{target} {what}. Copy this qc ({}) there? [Y/n] ", env!("CARGO_PKG_VERSION"));
                         let mut answer = String::new();

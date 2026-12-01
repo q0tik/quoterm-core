@@ -84,7 +84,10 @@ fn env(
     let hc_own = ["QC_TERMINAL_ID", crate::sweep::VAR, crate::sweep::RUNTIME];
     let mut env: BTreeMap<String, String> = base
         .into_iter()
-        .filter(|(k, _)| !crate::api::IDENTITY_VARS.contains(&k.as_str()) && !hc_own.contains(&k.as_str()))
+        .filter(|(k, _)| {
+            !crate::api::IDENTITY_VARS.contains(&k.as_str())
+                && !hc_own.iter().any(|n| crate::legacy::is_var(k.as_ref(), n))
+        })
         .collect();
     if let Some(lang) = crate::locale::for_programs(&env) {
         env.insert("LANG".into(), lang);
@@ -92,7 +95,7 @@ fn env(
     env.insert("PWD".into(), cwd.into());
     env.extend(extra);
     env.retain(|key, _| !crate::platform::resume_env(key.as_ref()));
-    env.insert(crate::sweep::VAR.into(), token.into());
+    env.extend(crate::legacy::both(crate::sweep::VAR).map(|key| (key, token.into())));
     env
 }
 

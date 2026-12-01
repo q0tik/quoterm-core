@@ -97,8 +97,7 @@ pub fn run(socket: std::path::PathBuf) -> io::Result<()> {
     paths.create_dirs()?;
     // A taken path means another holder lives there; a stale file is removed by the core.
     let listener = platform::listen(&socket)?;
-    let grace = std::env::var("QC_HOLDER_GRACE_MS")
-        .ok()
+    let grace = crate::legacy::var("QC_HOLDER_GRACE_MS")
         .and_then(|v| v.parse().ok())
         .map_or(Duration::from_secs(3), Duration::from_millis);
     let holder = Arc::new(Holder {

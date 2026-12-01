@@ -15,6 +15,7 @@ pub mod input;
 pub mod items;
 mod kept;
 pub mod keys;
+pub mod legacy;
 pub mod locale;
 pub mod machines;
 pub mod mail;
@@ -50,5 +51,5 @@ pub const CLI: &str = "qc";
 /// /var/tmp, whose short path keeps socket paths under the macOS limit.
 #[cfg(test)]
 pub(crate) fn test_tmp() -> std::path::PathBuf {
-    std::env::var_os("QC_TEST_TMPDIR").map_or_else(|| "/var/tmp".into(), Into::into)
+    crate::legacy::var_os("QC_TEST_TMPDIR").map_or_else(|| "/var/tmp".into(), Into::into)
 }

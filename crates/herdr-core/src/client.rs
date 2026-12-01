@@ -229,11 +229,10 @@ fn spawn_with_environment(paths: &Paths, args: &[&str], log: &str, explicit: boo
         && platform::core_environment(&mut cmd, &paths.state, !explicit);
     // A core or holder started from inside a terminal is not that terminal's:
     // ending the terminal must not end them.
-    cmd.args(args)
-        .env_remove(crate::sweep::VAR)
-        .env_remove(crate::resume::TOKEN)
-        .env_remove(platform::LOGIN_CAPTURE)
-        .env(crate::sweep::RUNTIME, "1");
+    cmd.args(args).env_remove(crate::resume::TOKEN).env(crate::sweep::RUNTIME, "1");
+    for key in [crate::sweep::VAR, platform::LOGIN_CAPTURE].into_iter().flat_map(crate::legacy::both) {
+        cmd.env_remove(key);
+    }
     #[cfg(target_os = "linux")]
     if let Some(started) = platform::systemd::spawn(&cmd, &log, clean) {
         return started;
@@ -311,7 +310,11 @@ pub fn call(stream: &Stream, method: &str, params: Value) -> Result<Value, RpcEr
 /// The qc terminal we run in, if it belongs to the core we talk to: its id
 /// means nothing to another session's core.
 pub fn terminal_id() -> Option<String> {
-    let own_core = std::env::var_os("QC_TERMINAL_SOCKET")
-        .is_none_or(|s| Paths::from_env().is_ok_and(|p| p.socket.as_os_str() == s));
-    std::env::var("QC_TERMINAL_ID").ok().filter(|_| own_core)
+    // A terminal an older core started names the socket by its old folder: a link to ours.
+    let same = |a: &std::path::Path, b: &std::path::Path| {
+        a == b || a.canonicalize().ok().zip(b.canonicalize().ok()).is_some_and(|(a, b)| a == b)
+    };
+    let own_core = crate::legacy::var_os("QC_TERMINAL_SOCKET")
+        .is_none_or(|s| Paths::from_env().is_ok_and(|p| same(&p.socket, s.as_ref())));
+    crate::legacy::var("QC_TERMINAL_ID").filter(|_| own_core)
 }

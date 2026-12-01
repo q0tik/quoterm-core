@@ -56,12 +56,11 @@ impl Releases {
         r.url = format!("http://127.0.0.1:{}", port.unwrap());
         let dir = r.root.join("core").join(version);
         std::fs::create_dir_all(&dir).unwrap();
-        let bin_dir = Path::new(BIN).parent().unwrap();
         for t in targets {
             let tar = dir.join(format!("quoterm-core-{t}.tar.gz"));
             if cfg!(target_os = "macos") && t.starts_with("macos-") {
                 let app = s.root.join("Quoterm Core.app");
-                let standalone = s.root.join("herdr-core");
+                let standalone = s.root.join("qc");
                 std::fs::copy(BIN, &standalone).unwrap();
                 for (script, args) in [
                     ("mac-bundle", vec![PathBuf::from(BIN), app.clone()]),
@@ -80,17 +79,9 @@ impl Releases {
                 }
                 continue;
             }
-            assert!(
-                Command::new("tar")
-                    .arg("-czf")
-                    .arg(&tar)
-                    .arg("-C")
-                    .arg(bin_dir)
-                    .arg("herdr-core")
-                    .status()
-                    .unwrap()
-                    .success()
-            );
+            let out =
+                Command::new("sh").arg(format!("{ROOT}/../../scripts/package")).arg(BIN).arg(&tar).output().unwrap();
+            assert!(out.status.success(), "package: {out:?}");
         }
         let out = Command::new(format!("{ROOT}/../../scripts/manifest"))
             .arg(&dir)
@@ -140,14 +131,16 @@ fn the_install_script_installs_and_then_updates_without_stopping_anything() {
         String::from_utf8(out.stdout).unwrap()
     };
     assert!(install(&s).contains("installed"));
-    assert!(bin.join("herdr-core").is_file() && bin.join("qc").is_symlink());
+    // qc, and until the old names go hc and herdr-core: links to it.
+    assert!(bin.join("qc").is_file() && bin.join("hc").is_symlink() && bin.join("herdr-core").is_symlink());
+    let old_names = ["hc", "herdr-core"]; // qc's
+    for alias in old_names {
+        assert_eq!(bin.join(alias).canonicalize().unwrap(), bin.join("qc").canonicalize().unwrap(), "{alias} is qc");
+    }
     if cfg!(target_os = "macos") {
         let bundle = s.root.join(".local/share/quoterm-core/active/Quoterm Core.app");
         assert!(bundle.join("Contents/Info.plist").is_file());
-        assert_eq!(
-            bin.join("herdr-core").canonicalize().unwrap(),
-            bundle.join("Contents/MacOS/qc").canonicalize().unwrap()
-        );
+        assert_eq!(bin.join("qc").canonicalize().unwrap(), bundle.join("Contents/MacOS/qc").canonicalize().unwrap());
     }
 
     s.bin = bin.join("qc");
@@ -294,7 +287,7 @@ fn the_install_script_installs_when_the_temp_dir_cannot_execute() {
     assert!(out.status.success(), "{stdout}{stderr}");
     assert!(stdout.contains("installed"));
     assert!(stdout.contains("updated"));
-    assert!(bin.join("herdr-core").is_file());
+    assert!(bin.join("qc").is_file());
     assert!(!bin.join("qc.staged").exists(), "the stage is cleaned up");
 }
 
@@ -339,14 +332,14 @@ fn machine_installs_keep_the_complete_bundle_and_both_aliases() {
         assert_eq!(added["name"], "bare");
         let current = remote.root.join(".local/share/quoterm-core/current");
         assert!(current.join("Contents/Info.plist").is_file());
-        let qc = remote.bin.with_file_name("qc");
+        let hc = remote.bin.with_file_name("hc"); // the old name: a link to qc
         assert_eq!(hc.canonicalize().unwrap(), remote.bin.canonicalize().unwrap());
         local.json(&["machine", "update", "bare"]);
         assert_eq!(hc.canonicalize().unwrap(), remote.bin.canonicalize().unwrap());
         if !cross_arch {
             let bundled = remote.bin.canonicalize().unwrap();
             let before = std::fs::read(&bundled).unwrap();
-            local.bin = local.root.join("herdr-core");
+            local.bin = local.root.join("qc");
             let (_, error) = local.err(&["--json", "machine", "update", "bare"]);
             assert_eq!(error["error"]["kind"], "install_failed");
             assert!(error["error"]["message"].as_str().unwrap().contains("complete bundle"), "{error}");
@@ -371,7 +364,7 @@ fn a_root_remote_gets_the_independently_signed_standalone_release() {
     let mut local = Session::new();
     let r = Releases::new(&local, THIS, &[&here()]);
     let source = local.root.join("Quoterm Core.app/Contents/MacOS/qc");
-    local.bin = local.root.join(".local/bin/hc");
+    local.bin = local.root.join(".local/bin/qc");
     std::fs::create_dir_all(local.bin.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&source, &local.bin).unwrap();
     local.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
@@ -488,7 +481,7 @@ fn a_bundle_install_preserves_an_unrelated_hc_symlink() {
     let r = Releases::new(&s, THIS, &[&here()]);
     let bin = s.root.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink("/usr/bin/true", bin.join("qc")).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/true", bin.join("hc")).unwrap(); // not qc's
     let out = s
         .program("sh")
         .arg(format!("{ROOT}/../../distribution/install.sh"))
@@ -497,8 +490,8 @@ fn a_bundle_install_preserves_an_unrelated_hc_symlink() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
-    s.bin = bin.join("herdr-core");
-    assert_eq!(std::fs::read_link(bin.join("qc")).unwrap(), Path::new("/usr/bin/true"));
+    s.bin = bin.join("qc");
+    assert_eq!(std::fs::read_link(bin.join("hc")).unwrap(), Path::new("/usr/bin/true")); // not qc's
 }
 
 #[cfg(target_os = "macos")]
@@ -507,8 +500,8 @@ fn a_bare_development_core_never_downloads_or_migrates_on_startup() {
     let mut s = Session::new();
     let bin = s.root.join(".local/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::copy(BIN, bin.join("herdr-core")).unwrap();
-    s.bin = bin.join("herdr-core");
+    std::fs::copy(BIN, bin.join("qc")).unwrap();
+    s.bin = bin.join("qc");
     s.env.push(("QC_RELEASES_URL".into(), format!("file://{}/missing", s.root.display())));
     let pid = s.json(&["server", "status"])["pid"].clone();
     let t = run(&s, &["sh", "-c", "echo no-download"]);
@@ -525,8 +518,8 @@ fn an_explicit_bundle_upgrade_restarts_before_its_first_new_holder() {
     let r = Releases::new(&s, THIS, &[&here()]);
     let bin = s.root.join(".local/bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::copy(BIN, bin.join("herdr-core")).unwrap();
-    s.bin = bin.join("herdr-core");
+    std::fs::copy(BIN, bin.join("qc")).unwrap();
+    s.bin = bin.join("qc");
     s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let pid = s.json(&["server", "status"])["pid"].clone();
     s.json(&["update", "--from", s.root.join("Quoterm Core.app").to_str().unwrap()]);
@@ -535,7 +528,7 @@ fn an_explicit_bundle_upgrade_restarts_before_its_first_new_holder() {
     // No holder existed before migration: its first spawn must match the new
     // core, not the now-replaced bare executable's inode-based build identity.
     let t = run(&s, &["sh", "-c", "while read l; do echo got-$l; done"]);
-    assert!(s.root.join(".local/share/quoterm-core/Quoterm Core.app/Contents/Info.plist").is_file());
+    assert!(s.root.join(".local/share/quoterm-core/current/Contents/Info.plist").is_file());
     s.json(&["server", "restart"]);
     s.json(&["send", &t, "migrated"]);
     wait_until("terminal survives migration and later restart", || text(&s, &t).contains("got-migrated"));
@@ -552,8 +545,8 @@ fn install_script_downloads(s: &Session, url: &str, releases: &str, installed: b
     std::fs::create_dir_all(&stub).unwrap();
     std::fs::create_dir_all(&bin).unwrap();
     if installed {
-        std::fs::write(bin.join("herdr-core"), "#!/bin/sh\n").unwrap();
-        Command::new("chmod").arg("755").arg(bin.join("herdr-core")).status().unwrap();
+        std::fs::write(bin.join("qc"), "#!/bin/sh\n").unwrap();
+        Command::new("chmod").arg("755").arg(bin.join("qc")).status().unwrap();
     }
     let list = dir.join("latest.json");
     std::fs::write(
@@ -595,7 +588,7 @@ fn install_script_downloads(s: &Session, url: &str, releases: &str, installed: b
 fn the_install_script_marks_only_plain_release_downloads() {
     let s = Session::new();
     let r = "https://releases.example";
-    let tarball = format!("{r}/core/1.0.0/herdr-core-{}.tar.gz", here());
+    let tarball = format!("{r}/core/1.0.0/quoterm-core-{}.tar.gz", here());
     assert_eq!(install_script_downloads(&s, &tarball, r, false), format!("{tarball}?src=install"));
     assert_eq!(install_script_downloads(&s, &tarball, r, true), format!("{tarball}?src=update"));
     for url in [
@@ -615,8 +608,8 @@ fn hc_update_downloads_checks_and_swaps() {
     let r = Releases::new(&s, NEWER, &[&here()]);
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
-    s.bin = dir.join("herdr-core");
+    std::fs::copy(BIN, dir.join("qc")).unwrap();
+    s.bin = dir.join("qc");
     s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let pid = s.json(&["server", "status"])["pid"].clone();
 
@@ -624,7 +617,7 @@ fn hc_update_downloads_checks_and_swaps() {
     assert_eq!((up["restarted"].as_bool(), up["release"].as_str()), (Some(true), Some(NEWER)), "{up}");
     assert_ne!(s.json(&["server", "status"])["pid"], pid);
 
-    let tar = r.root.join(format!("core/{NEWER}/herdr-core-{}.tar.gz", here()));
+    let tar = r.root.join(format!("core/{NEWER}/quoterm-core-{}.tar.gz", here()));
     std::fs::write(&tar, b"not what the list says").unwrap();
     let (_, e) = s.err(&["--json", "update"]);
     assert_eq!(e["error"]["kind"], "refused", "a damaged download changes nothing: {e}");
@@ -637,8 +630,8 @@ fn hc_update_to_a_version_takes_at_least_that_one() {
     let r = Releases::new(&s, NEWER, &[&here()]);
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(BIN, dir.join("herdr-core")).unwrap();
-    s.bin = dir.join("herdr-core");
+    std::fs::copy(BIN, dir.join("qc")).unwrap();
+    s.bin = dir.join("qc");
     s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     s.json(&["server", "status"]);
 
@@ -663,8 +656,8 @@ fn hc_update_never_takes_a_release_of_another_generation() {
     std::fs::write(&latest, breaking).unwrap();
     let dir = s.root.join("bin");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(BIN, dir.join("herdr-core")).unwrap(); // never the build under test
-    s.bin = dir.join("herdr-core");
+    std::fs::copy(BIN, dir.join("qc")).unwrap(); // never the build under test
+    s.bin = dir.join("qc");
     s.env.push(("QC_RELEASES_URL".into(), r.url.clone()));
     let (_, e) = s.err(&["--json", "update"]);
     assert_eq!(e["error"]["kind"], "refused", "apps built for this generation must keep working: {e}");

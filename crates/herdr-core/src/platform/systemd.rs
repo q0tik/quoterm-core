@@ -86,13 +86,13 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
         }
     };
     let mut caller: BTreeMap<String, String> = if clean { BTreeMap::new() } else { super::utf8_vars().collect() };
-    let mut unset: Vec<&str> = super::SSH_LOGIN.to_vec();
+    let mut unset: Vec<String> = super::SSH_LOGIN.iter().map(|k| k.to_string()).collect();
     for (k, v) in cmd.get_envs() {
         let Some(k) = k.to_str() else { continue };
         match v.and_then(OsStr::to_str) {
             Some(v) => caller.insert(k.into(), v.into()),
             None => {
-                unset.push(k);
+                unset.push(k.into());
                 caller.remove(k)
             }
         };
@@ -101,10 +101,12 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
     env.insert("XDG_RUNTIME_DIR".into(), run.display().to_string());
     if clean {
         // Ordinary user-manager exports are the base, but may not select a different core.
-        unset.extend(super::SESSION_PATHS.iter().copied().filter(|key| !env.contains_key(*key)));
+        unset.extend(
+            super::SESSION_PATHS.iter().flat_map(|key| crate::legacy::both(key)).filter(|key| !env.contains_key(key)),
+        );
     }
     let args: Vec<&OsStr> = cmd.get_args().collect();
-    let name = format!("hc-{}-{}", args.first().and_then(|a| a.to_str()).unwrap_or("run"), &super::random_hex()[..8]);
+    let name = format!("qc-{}-{}", args.first().and_then(|a| a.to_str()).unwrap_or("run"), &super::random_hex()[..8]);
     let here = std::env::current_dir().ok().filter(|d| d.is_dir()).unwrap_or_else(|| PathBuf::from("/"));
     static VERSION: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     let version = *VERSION.get_or_init(|| {
@@ -123,7 +125,14 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
     let out = Command::new("systemd-run")
         .env_clear()
         .envs(&env)
-        .args(unit_args(&name, &dir.join("environment"), &unset, log, &here, version))
+        .args(unit_args(
+            &name,
+            &dir.join("environment"),
+            &unset.iter().map(String::as_str).collect::<Vec<_>>(),
+            log,
+            &here,
+            version,
+        ))
         .args(guarded.then(|| shutdown_order(cmd, log)).into_iter().flat_map(|order| [OsString::from("-p"), order]))
         .args(command_arguments.iter().map(|argument| literal(argument)))
         .stdin(Stdio::null())
@@ -148,12 +157,12 @@ pub fn spawn(cmd: &Command, log: &Path, clean: bool) -> Option<io::Result<()>> {
 
 // The guard stays active across core upgrades. On shutdown, reversing the
 // holder -> guard -> core start order saves the core before shells can exit.
+// Named from the state folder as it was before qc (holders started then
+// are ordered on that guard), and still hc-shutdown- for the same reason.
 fn shutdown_guard(log: &Path) -> String {
-    let hash = log
-        .parent()
-        .unwrap_or(log)
-        .as_os_str()
-        .as_encoded_bytes()
+    let state = log.parent().unwrap_or(log).display().to_string();
+    let hash = crate::legacy::old_path(&state)
+        .as_bytes()
         .iter()
         .fold(0xcbf29ce484222325u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3));
     format!("hc-shutdown-{hash:016x}.service")

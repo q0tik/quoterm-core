@@ -15,17 +15,18 @@ pub struct Paths {
 
 impl Paths {
     pub fn from_env() -> Result<Paths, RpcError> {
-        let session = session(std::env::var("QC_SESSION").ok())?;
+        let session = session(crate::legacy::var("QC_SESSION"))?;
         let xdg = |var: &str, fallback: PathBuf| {
             std::env::var_os(var).filter(|v| !v.is_empty()).map_or(fallback, PathBuf::from)
         };
         let (state_home, config_home) = crate::platform::data_dirs();
-        let state = xdg("XDG_STATE_HOME", state_home).join("herdr-core").join(&session);
-        let config = xdg("XDG_CONFIG_HOME", config_home).join("herdr-core").join("config.toml");
+        // quoterm-core under each home: an older release's herdr-core is moved there first.
+        let state = crate::legacy::home(&xdg("XDG_STATE_HOME", state_home)).join(&session);
+        let config = crate::legacy::home(&xdg("XDG_CONFIG_HOME", config_home)).join("config.toml");
         // Where sockets go (Windows: the named pipe namespace), and their name prefix.
         let (run, prefix) = crate::platform::endpoints(&state);
         // QC_SOCKET, else `socket` in config, else the runtime dir. The holder sits beside it.
-        let chosen = std::env::var_os("QC_SOCKET")
+        let chosen = crate::legacy::var_os("QC_SOCKET")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| crate::config::load(&config).ok()?.socket.map(PathBuf::from));

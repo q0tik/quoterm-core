@@ -1,4 +1,4 @@
-qc - run programs and coding agents in terminals that stay alive
+qc - run programs and coding agents in terminals that stay alive (Quoterm Core)
 
 Usage: qc <command> [options]
        qc               pick a terminal and attach (new… on top)
@@ -58,6 +58,7 @@ Options: --json (default when piped; run and read print text), -V --version,
 Per command: qc <command> --help
 Settings: ~/.config/quoterm-core/config.toml. notes = false: qc types nothing
 on its own (no notes to parent agents, no <qc> tags on messages).
+qc was hc: until 2026-12-31 hc and HC_* variables still work.
 shell = ["nu"] overrides the shell for new terminals and keep recovery.
 draft_wait = 60: seconds a draft holds sends and notes after your last key;
 0 keeps only the quiet pause. Changes apply to the next delivery.

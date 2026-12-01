@@ -40,7 +40,7 @@ pub(crate) fn needs_herdr_signature(base: &str) -> bool {
 }
 
 pub(crate) fn base() -> String {
-    std::env::var("QC_RELEASES_URL").unwrap_or_else(|_| FEED.into()).trim_end_matches('/').into()
+    crate::legacy::var("QC_RELEASES_URL").unwrap_or_else(|| FEED.into()).trim_end_matches('/').into()
 }
 
 fn unavailable(why: String) -> RpcError {
@@ -95,24 +95,31 @@ fn sha256(file: &Path) -> Option<String> {
 }
 
 /// Downloads `m`'s build for `target` (`linux-x86_64`) into `scratch`,
-/// checks it against the list, unpacks it: the path of its herdr-core.
-/// Windows builds are a zip (the exe and its ConPTY); Windows' own tar
-/// unpacks it.
+/// checks it against the list, unpacks it: the path of its qc. Windows
+/// builds are a zip (the exe and its ConPTY); Windows' own tar unpacks it.
+/// Releases before qc hold the same under their old names.
 pub fn download(m: &Manifest, target: &str, scratch: &Path, bundle: bool) -> Result<PathBuf, RpcError> {
     let tar = fetch(m, target, scratch)?;
-    let exe = if target.starts_with("windows") { "qc.exe" } else { "herdr-core" };
     let ok =
         Command::new(tar_program()).arg("-xf").arg(&tar).arg("-C").arg(scratch).status().is_ok_and(|s| s.success());
+    let windows = target.starts_with("windows");
+    let old = crate::legacy::OLD_EXE;
+    let exes = if windows { ["qc.exe".to_string(), format!("{old}.exe")] } else { ["qc".to_string(), old.to_string()] };
     // Root executable remains in macOS archives for old updaters. New ones
     // carry the entire signed bundle through installation instead.
-    let bundled = scratch.join("Quoterm Core.app/Contents/MacOS/qc");
-    let bin = if bundle && target.starts_with("macos-") && bundled.is_file() { bundled } else { scratch.join(exe) };
+    let bundles = [
+        scratch.join("Quoterm Core.app/Contents/MacOS/qc"),
+        scratch.join(crate::legacy::OLD_BUNDLE).join("Contents/MacOS").join(old),
+    ];
+    let bundled = bundles.into_iter().find(|b| b.is_file());
+    let bin = match bundled {
+        Some(bundled) if bundle && target.starts_with("macos-") => bundled,
+        _ => {
+            exes.iter().map(|exe| scratch.join(exe)).find(|exe| exe.is_file()).unwrap_or_else(|| scratch.join(&exes[0]))
+        }
+    };
     if !ok || !bin.is_file() {
-        return Err(RpcError::new(
-            "refused",
-            format!("qc {}'s download for {target} holds no herdr-core", m.version),
-            "",
-        ));
+        return Err(RpcError::new("refused", format!("qc {}'s download for {target} holds no qc", m.version), ""));
     }
     crate::platform::verify_release_bundle(&bin)
         .map_err(|e| RpcError::new("refused", format!("invalid release signature: {e}"), ""))?;

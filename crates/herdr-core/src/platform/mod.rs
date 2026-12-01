@@ -107,7 +107,7 @@ const CORE_INPUTS: &[&str] = &[
 
 pub(crate) fn capturing_login() -> bool {
     #[cfg(unix)]
-    return std::env::var_os(LOGIN_CAPTURE).is_some();
+    return crate::legacy::var_os(LOGIN_CAPTURE).is_some();
     #[cfg(windows)]
     false
 }
@@ -168,8 +168,9 @@ pub(crate) fn core_environment(cmd: &mut std::process::Command, state: &std::pat
             }
         }
         cmd.env_clear().envs(env);
-        for &name in CORE_INPUTS.iter().chain(&["USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME"]) {
-            if let Some(value) = std::env::var_os(name) {
+        let inputs = CORE_INPUTS.iter().flat_map(|name| crate::legacy::both(name));
+        for name in inputs.chain(["USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME"].map(String::from)) {
+            if let Some(value) = std::env::var_os(&name) {
                 cmd.env(name, value);
             }
         }
@@ -357,6 +358,19 @@ pub fn spawn_core_job(cmd: &mut std::process::Command, log: &std::path::Path, cl
     false
 }
 
+/// At a core's start, what an older release's updater left gets qc's names
+/// (Windows can't rename a running executable: install.ps1 adds qc.exe).
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub fn finish_rename(paths: &crate::paths::Paths) {
+    #[cfg(target_os = "macos")]
+    {
+        macos_bundle::finish_rename();
+        macos_login::finish_rename(paths);
+    }
+    #[cfg(unix)]
+    crate::legacy::rename_commands();
+}
+
 pub fn update_source(path: &std::path::Path) -> std::path::PathBuf {
     #[cfg(target_os = "macos")]
     if path.is_dir() {
@@ -467,7 +481,7 @@ pub(crate) fn restored_environment(
     let named = environment_key_eq;
     let local = |key: &OsStr| {
         #[allow(unused_mut)]
-        let mut keep = SESSION_PATHS.iter().any(|name| named(key, name));
+        let mut keep = SESSION_PATHS.iter().any(|name| crate::legacy::is_var(key, name));
         #[cfg(target_os = "linux")]
         {
             keep |= systemd::SERVICE.iter().any(|name| named(key, name));
@@ -495,7 +509,7 @@ pub(crate) fn restored_environment(
             crate::resume::TOKEN,
         ]
         .iter()
-        .any(|name| named(key, name))
+        .any(|name| crate::legacy::is_var(key, name))
     };
     let mut env: std::collections::BTreeMap<_, _> =
         saved.into_iter().filter(|(key, _)| !local(key) && !discarded(key)).collect();

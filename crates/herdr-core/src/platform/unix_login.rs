@@ -18,7 +18,7 @@ const SCRIPT: &str =
     "printf '\\0HC_LOGIN_ENV\\0'; \"$QC_LOGIN_CAPTURE\" --hc-dump-login-env; printf '\\0HC_LOGIN_END\\0'";
 
 pub(super) fn maybe_dump() -> Option<i32> {
-    if std::env::args_os().nth(1).as_deref() != Some(OsStr::new(DUMP)) || std::env::var_os(CAPTURING).is_none() {
+    if std::env::args_os().nth(1).as_deref() != Some(OsStr::new(DUMP)) || crate::legacy::var_os(CAPTURING).is_none() {
         return None;
     }
     // Darwin's env doesn't provide the NUL-delimited output needed for multiline values.
@@ -159,8 +159,8 @@ pub(super) fn environment(exe: &OsStr, state: &Path, implicit: bool) -> Option<E
 }
 
 fn copy_inputs(source: &Environment, dest: &mut Environment, names: &[&str]) {
-    for &key in names {
-        if let Some(value) = source.get(OsStr::new(key)) {
+    for key in names.iter().flat_map(|name| crate::legacy::both(name)) {
+        if let Some(value) = source.get(OsStr::new(&key)) {
             dest.insert(key.into(), value.clone());
         }
     }
