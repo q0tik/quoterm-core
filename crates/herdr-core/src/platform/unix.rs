@@ -261,8 +261,8 @@ pub fn exchange(a: &Path, b: &Path) -> io::Result<()> {
     }
 }
 
-/// A symbolic link at `at` to `target`.
-pub fn link(target: &Path, at: &Path) -> io::Result<()> {
+/// A symbolic link at `at` to `target` (a folder when `dir`: only Windows asks).
+pub fn link(target: &Path, at: &Path, _dir: bool) -> io::Result<()> {
     std::os::unix::fs::symlink(target, at)
 }
 

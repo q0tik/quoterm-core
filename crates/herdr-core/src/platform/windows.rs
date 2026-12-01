@@ -414,14 +414,10 @@ pub fn exchange(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// A symbolic link at `at` to `target` (relative to `at`'s folder). Needs
+/// A symbolic link at `at` to `target`, a folder when `dir`. Needs
 /// Developer Mode or an elevated user; without either it fails.
-pub fn link(target: &Path, at: &Path) -> io::Result<()> {
-    if at.parent().unwrap_or(Path::new(".")).join(target).is_dir() {
-        std::os::windows::fs::symlink_dir(target, at)
-    } else {
-        std::os::windows::fs::symlink_file(target, at)
-    }
+pub fn link(target: &Path, at: &Path, dir: bool) -> io::Result<()> {
+    if dir { std::os::windows::fs::symlink_dir(target, at) } else { std::os::windows::fs::symlink_file(target, at) }
 }
 
 pub fn try_lock(file: &File) -> bool {

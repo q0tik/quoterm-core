@@ -133,7 +133,7 @@ pub fn rename_commands() {
             _ if kind(&new) == Kind::Missing => std::fs::read_link(&old).and_then(|to| {
                 let to = to.with_file_name("qc");
                 let moved = PathBuf::from(to.to_string_lossy().replace(&format!("/{OLD_DIR}/"), &format!("/{DIR}/")));
-                crate::platform::link(if moved.exists() { &moved } else { &to }, &new)
+                crate::platform::link(if moved.exists() { &moved } else { &to }, &new, false)
             }),
             _ => Ok(()),
         };
@@ -148,10 +148,15 @@ pub fn rename_commands() {
     }
 }
 
+/// Removes a link (Windows makes a link to a folder a folder of its own kind).
+fn remove_link(path: &Path) -> io::Result<()> {
+    std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path))
+}
+
 /// `at` becomes a link to `target` in one step.
 fn replace_link(target: &Path, at: &Path) -> io::Result<()> {
     let staged = at.with_file_name(format!(".qc-link-{}", crate::platform::random_hex()));
-    crate::platform::link(target, &staged)?;
+    crate::platform::link(target, &staged, false)?;
     std::fs::rename(&staged, at).inspect_err(|_| drop(std::fs::remove_file(&staged)))
 }
 
@@ -228,7 +233,7 @@ fn tmp_of(old: &Path) -> PathBuf {
 fn step(old: &Path, new: &Path, swaps: &mut bool) -> io::Result<bool> {
     let tmp = tmp_of(old);
     match next(kind(old), kind(new), kind(&tmp), *swaps) {
-        Step::Link => crate::platform::link(Path::new(new.file_name().unwrap_or_default()), &tmp)?,
+        Step::Link => crate::platform::link(Path::new(new.file_name().unwrap_or_default()), &tmp, old.is_dir())?,
         Step::Swap => match crate::platform::exchange(&tmp, old) {
             Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput) => *swaps = false,
             result => result?,
@@ -236,7 +241,7 @@ fn step(old: &Path, new: &Path, swaps: &mut bool) -> io::Result<bool> {
         Step::Finish => crate::platform::rename_noreplace(&tmp, new)?,
         Step::Move => crate::platform::rename_noreplace(old, new)?,
         Step::Place => std::fs::rename(&tmp, old)?,
-        Step::Drop => std::fs::remove_file(&tmp)?,
+        Step::Drop => remove_link(&tmp)?,
         Step::Free => std::fs::remove_dir(new)?,
         Step::Done | Step::Conflict => return Ok(false),
     }
@@ -259,7 +264,7 @@ pub fn move_leaving_link(old: &Path, new: &Path) -> io::Result<()> {
     // gets the link too, so an older release (a downgrade) finds the same data.
     if matches!(kind(old), Kind::Link | Kind::Missing) && kind(&tmp) == Kind::Missing {
         if kind(old) == Kind::Missing && kind(new) != Kind::Missing {
-            return match crate::platform::link(Path::new(new.file_name().unwrap_or_default()), old) {
+            return match crate::platform::link(Path::new(new.file_name().unwrap_or_default()), old, new.is_dir()) {
                 Err(e) if e.kind() != io::ErrorKind::AlreadyExists => Err(e),
                 _ => Ok(()),
             };
@@ -428,7 +433,7 @@ mod tests {
         std::fs::create_dir(&new).unwrap();
         assert_eq!(home(&dir), new);
         assert_eq!(std::fs::read_link(&old).unwrap(), Path::new("quoterm-core"));
-        std::fs::remove_file(&old).unwrap();
+        remove_link(&old).unwrap();
         std::fs::remove_dir(&new).unwrap();
         data(&old);
         std::fs::create_dir(&new).unwrap(); // empty: made before the move, say by `mkdir -p`
