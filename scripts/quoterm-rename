@@ -1,0 +1,99 @@
+#!/usr/bin/env perl
+# The mechanical half of renaming our core hc -> qc (Quoterm Core). Hand-made
+# changes (the old names kept on purpose: aliases, fallbacks, migration) are
+# separate commits.
+#
+#   scripts/quoterm-rename          rewrite the tracked files in place
+#   scripts/quoterm-rename --check  exit 1 if a run would change anything
+#
+# Deterministic, and a second run changes nothing: a line that already names
+# the new core (qc, QC_*, Quoterm Core.app, tech.quot.core) is left alone, so
+# a line that keeps an old name on purpose says the new one too (legacy.rs,
+# which holds the old names, is skipped whole). Upstream
+# (herdrdev/herdr-core: links, the crate and module names, licenses,
+# history) is never touched: those names are true.
+use strict;
+use warnings;
+
+my $check = @ARGV && $ARGV[0] eq '--check';
+chdir(`git rev-parse --show-toplevel` =~ s/\s+$//r) or die "not in a git checkout\n";
+
+# Renamed paths: [old, new].
+my @moves = (['schema/hc.openrpc.json', 'schema/qc.openrpc.json'], ['skills/herdr-core', 'skills/quoterm-core']);
+
+# History, licenses, generated snapshots and vendored code keep their words.
+my $skip_file = qr{^(?:vendor/|distribution/notices/|distribution/windows/|crates/herdr-core/THIRD-PARTY-NOTICES$
+    |LICENSE$|CHANGELOG\.md$|docs/plans/|schema/released\.openrpc\.json$|Cargo\.lock$|scripts/quoterm-rename$
+    |crates/ghostty-vt/|crates/herdr-core/src/legacy\.rs$|crates/herdr-core/tests/legacy\.rs$)}x;
+my $new_line = qr{\bqc\b|\bQC_|Quoterm Core\.app|tech\.quot\.core};
+
+my @rules = (
+    # Variables: HC_X -> QC_X (also _HC_X), Herdr's release list variable.
+    [qr/(?<![A-Za-z0-9])(_?)HC_(?=[A-Z])/, sub { "$1QC_" }],
+    [qr/\bHERDR_RELEASES_URL\b/, sub { 'QC_RELEASES_URL' }],
+    # The binary: herdr-core -> qc wherever it names the executable file.
+    [qr/CARGO_BIN_EXE_herdr-core\b/, sub { 'CARGO_BIN_EXE_qc' }],
+    [qr/--bin herdr-core\b/, sub { '--bin qc' }],
+    [qr/link-arg-bin=herdr-core\b/, sub { q(link-arg-bin=qc) }],
+    [qr{(<key>CFBundleExecutable</key><string>)herdr-core(?=</string>)}, sub { "${1}qc" }],
+    [qr{(Contents/MacOS/|release/|\.local/bin/|(?<![\w.])bin/|\$bin/|\$d/|\$dir/|target/[^\s"'()]*/|stage\\|inst\\|hc\\)herdr-core(?![\w-])},
+        sub { "$1qc" }],
+    [qr/(?<![\w\/-])herdr-core(\.exe|\.new|\.staged)\b/, sub { "qc$1" }],
+    [qr/"herdr-core"(?=\s*\]|\s*,\s*"hc")/, sub { '"qc"' }],
+    # Release archives: herdr-core-<target> -> quoterm-core-<target>.
+    [qr{(dist/)herdr-core-(?=\$\{\{|\*|linux|macos|windows)}, sub { "${1}quoterm-core-" }],
+    [qr/(?<![\w\/])herdr-core-(?=\$\{\{|\$target|\{|\*|linux|macos|windows)/, sub { 'quoterm-core-' }],
+    # Folders: config, state, data and sockets live under quoterm-core.
+    [qr{((?:\.config|\.local/state|\.local/share|(?<![\w.])config|(?<![\w.])state|(?<![\w.])run|<uid>|%APPDATA%|%LOCALAPPDATA%|LocalAppData|AppData\\Local)[/\\])herdr-core(?![\w-])},
+        sub { "$1quoterm-core" }],
+    # The macOS bundle and its launchd labels.
+    [qr/Herdr Core\.app/, sub { 'Quoterm Core.app' }],
+    [qr/\bdev\.herdr\.core\.(?=[\w<{"\$])/, sub { 'tech.quot.core.' }],
+    # Renamed files.
+    [qr/\bhc\.openrpc\.json\b/, sub { 'qc.openrpc.json' }],
+    [qr{\bskills/herdr-core\b}, sub { 'skills/quoterm-core' }],
+    # The command: hc -> qc, never inside other words, flags, paths or calls.
+    [qr/\ban hc\b/, sub { q(a qc) }],
+    [qr{</hc>}, sub { q(</qc>) }],
+    [qr/(?<![\w.\-\/\$\\])hc(?![\w\-(]|\.[A-Za-z])/, sub { 'qc' }],
+);
+
+my $changed = 0;
+for my $m (@moves) {
+    my ($old, $new) = @$m;
+    next unless -e $old && !-e $new;
+    $changed++;
+    print "move $old -> $new\n";
+    system('git', 'mv', $old, $new) == 0 or die "git mv $old failed\n" unless $check;
+}
+
+my @files = sort grep { !/$skip_file/ } split /\0/, `git ls-files -z`;
+for my $file (@files) {
+    next if -l $file || !-f $file;
+    open(my $in, '<:raw', $file) or die "$file: $!\n";
+    my $text = do { local $/; <$in> };
+    close $in;
+    next if $text =~ /\0/;    # binary
+    my $out = '';
+    my $after_bin = 0;
+    for my $line (split /(?<=\n)/, $text) {
+        unless ($line =~ $new_line) {
+            # [[bin]] name = "herdr-core": the binary is qc (the package keeps its name).
+            $line =~ s/^name = "herdr-core"/name = "qc"/ if $after_bin;
+            for my $r (@rules) {
+                my ($re, $to) = @$r;
+                $line =~ s/$re/$to->()/ge;
+            }
+        }
+        $after_bin = $line =~ /^\[\[bin\]\]/;
+        $out .= $line;
+    }
+    next if $out eq $text;
+    $changed++;
+    print "edit $file\n";
+    next if $check;
+    open(my $fh, '>:raw', $file) or die "$file: $!\n";
+    print $fh $out;
+    close $fh;
+}
+exit($check && $changed ? 1 : 0);
