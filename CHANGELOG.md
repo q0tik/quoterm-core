@@ -1,5 +1,10 @@
 # Quoterm Core (qc) changelog
 
+## [0.1.22-qt.8] - 2026-12-03
+
+### New
+- **`qc run claude` starts the agent the way Quoterm does.** Quoterm writes what Settings → Agents adds (permission mode, arguments, environment) to `launch.json` beside config.toml, and `qc run <program>` adds it right after the program. A flag you give yourself (`--permission-mode plan`, `-c key=...`) wins over the one it would replace. A quoted shell line, a template and `--on` run as given.
+
 ## [0.1.22-qt.7] - 2026-12-01
 
 ### New

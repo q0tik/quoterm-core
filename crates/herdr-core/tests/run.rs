@@ -168,3 +168,49 @@ fn a_program_that_says_it_stopped_working_returns_and_a_slow_one_keeps_running()
         "{full}"
     );
 }
+
+#[test]
+fn launch_json_adds_a_programs_defaults_to_qc_run_but_not_to_a_shell_line_a_template_or_another_machine() {
+    let rohan = Session::new();
+    let mut s = Session::new();
+    s.env.push(fake_ssh(&s, &[("rohan", &rohan)]));
+    s.json(&["machine", "add", "rohan"]);
+    let agent = executable(&s, "#!/bin/sh\necho \"argv:$* env:$LAUNCH_TEST\"\n");
+    let name = std::path::Path::new(&agent).file_name().unwrap().to_str().unwrap().to_string();
+    let line = format!("{agent} 'as typed'");
+    let config = s.root.join("config/quoterm-core");
+    std::fs::create_dir_all(config.join("templates")).unwrap();
+    // A template named like a program: `qc run tmpl` is the template's, not a program's
+    // (words after a template's name are its first message: the agent prints it).
+    let reader = executable(&s, "#!/bin/sh\necho \"argv:$*\"; read m; echo \"msg:$m\"\n");
+    std::fs::write(
+        config.join("templates/tmpl.md"),
+        format!("---\ndescription: d\ncommand: {reader} from-template\nready: quiet\n---\nhello\n"),
+    )
+    .unwrap();
+    let yolo = serde_json::json!([{ "args": ["--yolo"] }]);
+    let table = serde_json::json!({
+        name.as_str(): [
+            { "args": ["--yolo"], "unless": ["--mode"] },
+            { "args": ["--model", "m"], "env": { "LAUNCH_TEST": "1" } }
+        ],
+        // The whole line as one word (its file name): matches only if the defaults
+        // were applied before the line was recognized as a shell line.
+        std::path::Path::new(&line).file_name().unwrap().to_str().unwrap(): yolo,
+        "tmpl": yolo,
+    });
+    std::fs::write(config.join("launch.json"), table.to_string()).unwrap();
+
+    let (code, out) = hc(&s, &["run", &agent, "task"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("argv:--yolo --model m task env:1"), "{out:?}");
+    let (_, out) = hc(&s, &["run", &agent, "--mode", "ask"]);
+    assert!(out.contains("argv:--model m --mode ask env:1"), "a flag it already gives skips its group: {out:?}");
+    let (_, out) = hc(&s, &["run", &line]);
+    assert!(out.contains("argv:as typed env:"), "a shell line runs as typed: {out:?}");
+    let (_, out) = hc(&s, &["run", "--on", "rohan", &agent, "task"]);
+    assert!(out.contains("argv:task env:"), "another machine's run gets this one's nothing: {out:?}");
+    let (_, out) = hc(&s, &["run", "tmpl"]);
+    assert!(out.contains("argv:from-template") && out.contains("msg:hello"), "a template runs as it says: {out:?}");
+    assert!(!out.contains("--yolo"), "{out:?}");
+}
