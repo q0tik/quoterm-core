@@ -168,3 +168,25 @@ fn a_program_that_says_it_stopped_working_returns_and_a_slow_one_keeps_running()
         "{full}"
     );
 }
+
+#[test]
+fn launch_json_adds_a_programs_defaults_to_qc_run_but_not_to_a_shell_line() {
+    let s = Session::new();
+    let agent = executable(&s, "#!/bin/sh\necho \"argv:$* env:$LAUNCH_TEST\"\n");
+    let name = std::path::Path::new(&agent).file_name().unwrap().to_str().unwrap().to_string();
+    let config = s.root.join("config/quoterm-core");
+    std::fs::create_dir_all(&config).unwrap();
+    let table = serde_json::json!({ name.as_str(): [
+        { "args": ["--yolo"], "unless": ["--mode"] },
+        { "args": ["--model", "m"], "env": { "LAUNCH_TEST": "1" } }
+    ] });
+    std::fs::write(config.join("launch.json"), table.to_string()).unwrap();
+
+    let (code, out) = hc(&s, &["run", &agent, "task"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("argv:--yolo --model m task env:1"), "{out:?}");
+    let (_, out) = hc(&s, &["run", &agent, "--mode", "ask"]);
+    assert!(out.contains("argv:--model m --mode ask env:1"), "a flag it already gives skips its group: {out:?}");
+    let (_, out) = hc(&s, &["run", &format!("{agent} 'as typed'")]);
+    assert!(out.contains("argv:as typed env:"), "a shell line runs as typed: {out:?}");
+}

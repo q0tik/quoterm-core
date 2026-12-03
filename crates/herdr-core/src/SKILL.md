@@ -170,7 +170,7 @@ qc wait web --output ready         # match output printed AFTER this wait starts
 qc read web --lines 100
 ```
 
-If `qc run` reports a registry save failure, the program may already have run. Check `qc ls --all` (it shows finished terminals too) before retrying; if its record is gone (`--rm`), check what the command did.
+`qc run <program>` adds the defaults `launch.json` (beside config.toml; Quoterm writes it from Settings → Agents) names for that program right after it, except to a shell line, a template or `--on`; a flag you give (`--permission-mode plan`) beats the group it would replace. If `qc run` reports a registry save failure, the program may already have run. Check `qc ls --all` (it shows finished terminals too) before retrying; if its record is gone (`--rm`), check what the command did.
 
 ### Slow commands: don't block yourself
 

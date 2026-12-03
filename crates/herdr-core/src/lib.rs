@@ -15,6 +15,7 @@ pub mod input;
 pub mod items;
 mod kept;
 pub mod keys;
+pub mod launch;
 pub mod legacy;
 pub mod locale;
 pub mod machines;

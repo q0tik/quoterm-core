@@ -458,6 +458,13 @@ fn run(cmd: Option<Cmd>, json: bool, asked: bool) -> Result<Option<Out>, RpcErro
             if let Some(line) = shell_line(&p.argv) {
                 (p.line, p.argv) = (Some(line), Vec::new());
             }
+            // This machine's launch defaults, for a program run here (not a template's name).
+            if p.on.is_none()
+                && !p.argv.is_empty()
+                && !matches!(crate::templates::load(&paths, &p.argv[0]), Ok(Some(_)))
+            {
+                crate::launch::apply(&crate::launch::load(&paths.config), &mut p.argv, &mut p.env);
+            }
             p.wait = !p.bg;
             p.die_with_parent = !p.outlive_parent; // what an older core reads
             let r = call("terminal.run", to(&p))?;
