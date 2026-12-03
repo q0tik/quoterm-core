@@ -9,7 +9,7 @@ use crate::terminals::Terminal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +20,10 @@ pub struct Mail {
     book: Mutex<(Book, Journal)>,
     /// Terminals mail is being typed into right now: one message at a time each.
     typing: Mutex<HashSet<u32>>,
+    /// The messages being typed, and whether their recipient settled one (answered or read
+    /// it, e.g. found in its mailbox) while it waited: then it is not typed. A leaf lock,
+    /// asked under the core's right before typing.
+    settled: Mutex<HashMap<String, bool>>,
     /// The core is stopping: nothing new is typed, and typing that has not begun gives up.
     stopping: Arc<AtomicBool>,
 }
@@ -33,7 +37,12 @@ impl Mail {
         let (journal, change) = Journal::open(&state.join("mail.jsonl"))?;
         let mut book = Book::default();
         book.apply(change);
-        Ok(Mail { book: Mutex::new((book, journal)), typing: Mutex::default(), stopping: Arc::default() })
+        Ok(Mail {
+            book: Mutex::new((book, journal)),
+            typing: Mutex::default(),
+            settled: Mutex::default(),
+            stopping: Arc::default(),
+        })
     }
 
     /// Decide against the book, write what changed, then apply it and tell
@@ -53,6 +62,14 @@ impl Mail {
         if let Err(e) = journal.append(&change) {
             book.burn(&change);
             return Err(RpcError::internal(format!("cannot save mail: {e}")));
+        }
+        {
+            let mut settled = lock(&self.settled);
+            for m in change.messages.iter().filter(|m| !m.state.open()) {
+                if let Some(s) = settled.get_mut(&m.id) {
+                    *s = true;
+                }
+            }
         }
         let mut st = core.lock();
         for m in &change.messages {
@@ -272,6 +289,7 @@ fn round(core: &Arc<Core>) {
     };
     for (id, message, program) in to_type {
         lock(&core.mail.typing).insert(id);
+        lock(&core.mail.settled).insert(message.id.clone(), false);
         tokio::spawn(type_one(core.clone(), id, message, program));
     }
 }
@@ -300,8 +318,25 @@ async fn type_one(core: Arc<Core>, id: u32, message: Message, program: Program) 
         if !in_front(&core, id, program).await {
             return Err(RpcError::new("unavailable", "its agent is not in front", ""));
         }
-        // Asked again under the lock right before typing: still the agent it was planned for.
-        core.send_checked(id, &envelope(&message, &from), &|t| same_agent(t, program)).await
+        // Answered or read while it waited (the agent found it in its mailbox): typed, the
+        // agent would get it twice. Asked again under the lock right before typing.
+        let settled = || {
+            let settled = lock(&core.mail.settled).get(&message.id).copied().unwrap_or(false)
+                || core.mail.read(|b| b.message(&message.id).is_some_and(|m| !m.state.open()));
+            settled.then(|| RpcError::new("settled", "its recipient already answered or read it", ""))
+        };
+        if let Some(e) = settled() {
+            return Err(e);
+        }
+        // Asked again under the lock right before typing: still the agent it was planned for, and still owed.
+        core.send_checked(id, &envelope(&message, &from), &|t| {
+            same_agent(t, program)?;
+            match lock(&core.mail.settled).get(&message.id) {
+                Some(true) => Err(RpcError::new("settled", "its recipient already answered or read it", "")),
+                _ => Ok(()),
+            }
+        })
+        .await
     };
     // A stopping core cancels it while nothing is typed yet; once typing begins, it finishes.
     let sent = crate::server::SEND_CANCELLED.scope(core.mail.stopping.clone(), typing).await;
@@ -320,6 +355,16 @@ async fn type_one(core: Arc<Core>, id: u32, message: Message, program: Program) 
     if let Err(e) = result {
         let _ = writeln!(io::stderr(), "core: mail {}: {}", message.id, e.message);
     }
+    if let Some(e) = sent.as_ref().err().filter(|e| e.kind == "settled") {
+        let _ = writeln!(
+            io::stderr(),
+            "core: mail {} not typed into {}: {}",
+            message.id,
+            crate::terminals::address(id),
+            e.message
+        );
+    }
+    lock(&core.mail.settled).remove(&message.id);
     // As with send: a working agent's own wait ends, it has mail queued.
     if sent.as_ref().is_ok_and(|s| s.status.as_deref() == Some("working")) && message.from != NOTICE {
         core.lock().messages.insert(id, sender.map(|(_, address)| address));

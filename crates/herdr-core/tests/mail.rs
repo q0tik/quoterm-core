@@ -603,6 +603,27 @@ fn a_planned_restart_puts_back_mail_waiting_behind_another_send_without_waiting_
     assert!(!text(&s, &t).contains("again="));
 }
 
+#[test]
+fn mail_answered_while_it_waits_to_be_typed_is_not_typed_and_mail_only_looked_at_still_is() {
+    let s = session();
+    let t = agent(&s, &[]);
+    // A person's unsent draft holds the typing, as a fresh bot's first turn does.
+    let mut person = common::framed::Viewer::attach(&s, &t, 200, 50, serde_json::json!({}));
+    person.typed(b"x");
+    s.json(&["mail", "send", &t, "answer me"]);
+    wait_state(&s, "m1", "delivering");
+    s.json(&["mail", "send", &t, "and this"]);
+    // Meanwhile the agent finds both in its mailbox: answers the first, only looks at the second.
+    as_(&s, &t, &["mail", "ls", "--mailbox", &t]);
+    as_(&s, &t, &["mail", "reply", "m1", "done"]);
+    assert_eq!((state(&s, "m1"), state(&s, "m2")), ("answered".to_string(), "queued".to_string()));
+    person.typed(b"\x7f");
+    wait_state(&s, "m2", "delivered");
+    pause();
+    assert_eq!((typed(&s, &t, "m1"), typed(&s, &t, "m2")), (0, 1), "{}", text(&s, &t));
+    assert_eq!(state(&s, "m1"), "answered");
+}
+
 /// Kills the core outright, as a crash would; the next `qc` starts another.
 fn crash(s: &Session) {
     let core = s.json(&["server", "status"])["pid"].as_i64().unwrap();

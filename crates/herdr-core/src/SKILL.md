@@ -141,7 +141,8 @@ acknowledge. qc itself notifies you when a child cannot report (blocked,
 error, exited); inspect its screen.
 
 Mail is the other way to talk: kept until read, typed in again after a
-restart, answered in its own conversation. If you receive
+restart, answered in its own conversation. Mail you answer or ack before it
+is typed in (found with `qc mail ls`) is not typed in. If you receive
 `<qc mail="m42" ... reply="qc mail reply m42" forward="qc mail send AGENT TEXT --in m42">`,
 answer with exactly that command (`qc mail reply m42 "..."`), or `qc mail ack
 m42` when no answer is needed. To hand it to another agent, use the `forward`
